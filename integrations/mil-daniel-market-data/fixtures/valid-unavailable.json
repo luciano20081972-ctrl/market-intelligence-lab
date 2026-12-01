@@ -1,0 +1,56 @@
+{
+  "calendar_coverage": "CONFIRMED",
+  "calendar_timezone": "America/New_York",
+  "conflict_scan_coverage": "CONFIRMED",
+  "corporate_action_coverage": "UNKNOWN",
+  "corporate_actions": [],
+  "instrument": {
+    "currency": "USD",
+    "exchange": "NASDAQ",
+    "instrument_id": "00000000-0000-4000-8000-000000000001",
+    "kind": "STOCK",
+    "symbol": "AAPL"
+  },
+  "issues": [],
+  "observations": [
+    {
+      "bar": null,
+      "issues": [
+        "missing_observation"
+      ],
+      "session": {
+        "close_time": "2026-07-06T20:00:00Z",
+        "early_close": false,
+        "open_time": "2026-07-06T13:30:00Z",
+        "session_date": "2026-07-06"
+      },
+      "status": "UNAVAILABLE"
+    },
+    {
+      "bar": null,
+      "issues": [
+        "missing_observation"
+      ],
+      "session": {
+        "close_time": "2026-07-07T20:00:00Z",
+        "early_close": false,
+        "open_time": "2026-07-07T13:30:00Z",
+        "session_date": "2026-07-07"
+      },
+      "status": "UNAVAILABLE"
+    }
+  ],
+  "request": {
+    "as_of": "2026-07-07T20:15:00Z",
+    "calendar": "XNYS",
+    "dataset": "SYNTHETIC",
+    "end_session": "2026-07-07",
+    "interval": "1d",
+    "max_retrieval_age_seconds": 100000,
+    "provider": "synthetic",
+    "start_session": "2026-07-06",
+    "symbol": "AAPL"
+  },
+  "schema_version": "1.0.0",
+  "status": "UNAVAILABLE"
+}

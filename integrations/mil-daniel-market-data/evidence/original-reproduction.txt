@@ -1,0 +1,3 @@
+Original archive: changed only request.dataset from SYNTHETIC to REAL.
+Original archive: matching expected REAL request, synthetic provider unchanged, fixture mode off.
+Original archive: consumer incorrectly accepted 2 synthetic fixture bars.

@@ -1,0 +1,94 @@
+{
+  "calendar_coverage": "CONFIRMED",
+  "calendar_timezone": "America/New_York",
+  "conflict_scan_coverage": "CONFIRMED",
+  "corporate_action_coverage": "UNKNOWN",
+  "corporate_actions": [],
+  "instrument": {
+    "currency": "USD",
+    "exchange": "NASDAQ",
+    "instrument_id": "00000000-0000-4000-8000-000000000001",
+    "kind": "STOCK",
+    "symbol": "AAPL"
+  },
+  "issues": [],
+  "observations": [
+    {
+      "bar": {
+        "basis": "UNADJUSTED",
+        "effective_time": "2026-07-06T20:00:00Z",
+        "event_time": "2026-07-06T20:00:00Z",
+        "prices": {
+          "close": "102",
+          "high": "105",
+          "low": "99",
+          "open": 100,
+          "volume": 1000
+        },
+        "provenance": {
+          "provider": "synthetic",
+          "record_id": "00000000-0000-4000-8000-000000000005",
+          "reported_symbol": "AAPL",
+          "revision": 1,
+          "source_checksum": "84e7c736d9247025e28772ac4ed43840980d1ce54ee08a8fa60322237e53d13d",
+          "source_id": "00000000-0000-4000-8000-000000000004"
+        },
+        "publication_time": "2026-07-06T20:04:00Z",
+        "retrieval_time": "2026-07-06T20:06:00Z"
+      },
+      "issues": [],
+      "session": {
+        "close_time": "2026-07-06T20:00:00Z",
+        "early_close": false,
+        "open_time": "2026-07-06T13:30:00Z",
+        "session_date": "2026-07-06"
+      },
+      "status": "VERIFIED"
+    },
+    {
+      "bar": {
+        "basis": "UNADJUSTED",
+        "effective_time": "2026-07-07T20:00:00Z",
+        "event_time": "2026-07-07T20:00:00Z",
+        "prices": {
+          "close": "106",
+          "high": "107",
+          "low": "101",
+          "open": "102",
+          "volume": 1100
+        },
+        "provenance": {
+          "provider": "synthetic",
+          "record_id": "00000000-0000-4000-8000-000000000006",
+          "reported_symbol": "AAPL",
+          "revision": 1,
+          "source_checksum": "b26a1f25984975940097a071316aa736ff64a860ac4901d8401f0b4b05706ab8",
+          "source_id": "00000000-0000-4000-8000-000000000004"
+        },
+        "publication_time": "2026-07-07T20:04:00Z",
+        "retrieval_time": "2026-07-07T20:06:00Z"
+      },
+      "issues": [],
+      "session": {
+        "close_time": "2026-07-07T20:00:00Z",
+        "early_close": false,
+        "open_time": "2026-07-07T13:30:00Z",
+        "session_date": "2026-07-07"
+      },
+      "status": "VERIFIED"
+    }
+  ],
+  "request": {
+    "as_of": "2026-07-07T20:15:00Z",
+    "calendar": "XNYS",
+    "dataset": "SYNTHETIC",
+    "end_session": "2026-07-07",
+    "interval": "1d",
+    "max_retrieval_age_seconds": 100000,
+    "provider": "synthetic",
+    "start_session": "2026-07-06",
+    "symbol": "AAPL"
+  },
+  "schema_version": "1.0.0",
+  "status": "VERIFIED"
+}
