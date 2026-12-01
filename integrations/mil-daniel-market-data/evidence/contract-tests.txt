@@ -1,0 +1,45 @@
+test_ambiguous_adjustments (test_contract.TestContract.test_ambiguous_adjustments) ... ok
+test_closed_calendar_has_explicit_no_sessions_state (test_contract.TestContract.test_closed_calendar_has_explicit_no_sessions_state) ... ok
+test_consumer_accepts_fixture_only_explicitly_and_requires_scope (test_contract.TestContract.test_consumer_accepts_fixture_only_explicitly_and_requires_scope) ... ok
+test_consumer_rejects_malformed_or_misclassified_json (test_contract.TestContract.test_consumer_rejects_malformed_or_misclassified_json) ... ok
+test_corporate_action_metadata_is_optional_as_of_and_unadjusted (test_contract.TestContract.test_corporate_action_metadata_is_optional_as_of_and_unadjusted) ... ok
+test_duplicate (test_contract.TestContract.test_duplicate) ... ok
+test_invalid_or_future_timestamps (test_contract.TestContract.test_invalid_or_future_timestamps) ... ok
+test_invalid_values (test_contract.TestContract.test_invalid_values) ... ok
+test_known_or_observed_conflict (test_contract.TestContract.test_known_or_observed_conflict) ... ok
+test_legacy_synthetic_import_cannot_claim_real_by_flag_alone (test_contract.TestContract.test_legacy_synthetic_import_cannot_claim_real_by_flag_alone) ... ok
+test_matching_secondary_provider_does_not_conflict (test_contract.TestContract.test_matching_secondary_provider_does_not_conflict) ... ok
+test_missing_checksum_or_provider_binding_is_unknown (test_contract.TestContract.test_missing_checksum_or_provider_binding_is_unknown) ... ok
+test_missing_session_bar (test_contract.TestContract.test_missing_session_bar) ... ok
+test_no_real_fallback (test_contract.TestContract.test_no_real_fallback) ... ok
+test_open_session_has_no_observation_prices (test_contract.TestContract.test_open_session_has_no_observation_prices) ... ok
+test_provider_failures_redact_details (test_contract.TestContract.test_provider_failures_redact_details) ... ok
+test_published_schema_is_current_and_valid_fixtures_conform (test_contract.TestContract.test_published_schema_is_current_and_valid_fixtures_conform) ... ok
+test_real_shape_requires_explicit_mil_source_mapping (test_contract.TestContract.test_real_shape_requires_explicit_mil_source_mapping) ... ok
+test_request_and_rows_normalize_offsets (test_contract.TestContract.test_request_and_rows_normalize_offsets) ... ok
+test_row_bound_never_returns_verified_partial_export (test_contract.TestContract.test_row_bound_never_returns_verified_partial_export) ... ok
+test_stale_and_boundary (test_contract.TestContract.test_stale_and_boundary) ... ok
+test_stock_and_provenance (test_contract.TestContract.test_stock_and_provenance) ... ok
+test_unconfirmed_calendar_or_conflict_scan (test_contract.TestContract.test_unconfirmed_calendar_or_conflict_scan) ... ok
+test_unsupported_instrument (test_contract.TestContract.test_unsupported_instrument) ... ok
+test_uses_mil_models_and_provider_error (test_contract.TestContract.test_uses_mil_models_and_provider_error) ... ok
+test_authorized_policy_matches_all_bars_with_fixture_real_shape (test_source_policy.TestSourcePolicy.test_authorized_policy_matches_all_bars_with_fixture_real_shape) ... ok
+test_every_non_verified_status_is_rejected_even_in_fixture_mode (test_source_policy.TestSourcePolicy.test_every_non_verified_status_is_rejected_even_in_fixture_mode) ... ok
+test_exact_relabel_regression_at_both_boundaries (test_source_policy.TestSourcePolicy.test_exact_relabel_regression_at_both_boundaries) ... ok
+test_fixture_mode_requires_authorized_synthetic_source (test_source_policy.TestSourcePolicy.test_fixture_mode_requires_authorized_synthetic_source) ... ok
+test_invalid_dataset_classification_rejected (test_source_policy.TestSourcePolicy.test_invalid_dataset_classification_rejected) ... ok
+test_known_source_with_a_different_dataset_class_is_rejected (test_source_policy.TestSourcePolicy.test_known_source_with_a_different_dataset_class_is_rejected) ... ok
+test_matching_provider_with_wrong_source_rejected_by_consumer (test_source_policy.TestSourcePolicy.test_matching_provider_with_wrong_source_rejected_by_consumer) ... ok
+test_mismatched_bar_provider_rejected_by_wire_contract (test_source_policy.TestSourcePolicy.test_mismatched_bar_provider_rejected_by_wire_contract) ... ok
+test_missing_provenance_rejected (test_source_policy.TestSourcePolicy.test_missing_provenance_rejected) ... ok
+test_production_mode_rejects_eligible_synthetic_observations (test_source_policy.TestSourcePolicy.test_production_mode_rejects_eligible_synthetic_observations) ... ok
+test_real_action_without_bound_source_rejected (test_source_policy.TestSourcePolicy.test_real_action_without_bound_source_rejected) ... ok
+test_reserved_source_ids_cannot_appear_under_a_real_provider (test_source_policy.TestSourcePolicy.test_reserved_source_ids_cannot_appear_under_a_real_provider) ... ok
+test_synthetic_provider_is_reserved_in_request_without_observations (test_source_policy.TestSourcePolicy.test_synthetic_provider_is_reserved_in_request_without_observations) ... ok
+test_unapproved_provider_rejected_even_with_an_approved_source_id (test_source_policy.TestSourcePolicy.test_unapproved_provider_rejected_even_with_an_approved_source_id) ... ok
+test_verified_quality_and_checksum_do_not_qualify_an_unknown_source (test_source_policy.TestSourcePolicy.test_verified_quality_and_checksum_do_not_qualify_an_unknown_source) ... ok
+
+----------------------------------------------------------------------
+Ran 40 tests in 1.692s
+
+OK
