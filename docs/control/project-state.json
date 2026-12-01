@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "project": "market-intelligence-lab",
+  "governing_protocol": "Control Protocol v1",
+  "snapshot_kind": "baseline-scoped (not live)",
+  "observed_main_sha": "d49c2a73eae441c76f82147a8b991152c5eb41c7",
+  "authoritative_sources": [
+    "README.md",
+    "SECURITY.md",
+    "docs/architecture.md",
+    "docs/control/project-context.md"
+  ],
+  "known_open_items": [
+    "PR #27 isolated contract awaits owner merge decision",
+    "Optional MIL baseline snapshot test was skipped",
+    "Authenticated real-source provenance and actual Daniel-side integration not established",
+    "No production or trading authorization"
+  ],
+  "milestones": [
+    {
+      "id": "CONTROL-FOUNDATION-01",
+      "name": "Adopt shared Control v1 repository harness",
+      "risk_tier": "R2",
+      "acceptance_gates": [
+        {
+          "id": "F1",
+          "description": "Candidate file scope independently reviewed against baseline",
+          "state": "UNKNOWN"
+        },
+        {
+          "id": "F2",
+          "description": "Foundation validation and negative checks independently pass on exact head",
+          "state": "UNKNOWN"
+        },
+        {
+          "id": "F3",
+          "description": "Project-specific contracts and future branch integration reviewed",
+          "state": "UNKNOWN"
+        },
+        {
+          "id": "F4",
+          "description": "Owner authorizes protected-branch merge separately",
+          "state": "UNKNOWN"
+        }
+      ]
+    }
+  ]
+}
