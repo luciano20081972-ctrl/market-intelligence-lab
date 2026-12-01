@@ -1,0 +1,61 @@
+name: MIL v0.16 research deep-link browser verification
+
+on:
+  pull_request:
+    paths:
+      - "apps/web/src/auth.tsx"
+      - "apps/web/e2e/research-workflow.spec.ts"
+      - ".github/workflows/mil-v016-research-e2e.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  browser:
+    name: Isolated research deep-link Playwright regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      MIL_REFERENCE_NETWORK_ENABLED: "false"
+      MIL_SCHEDULER_ENABLED: "false"
+      MIL_RAW_OBJECT_STORE_ROOT: ${{ runner.temp }}/mil-e2e-raw
+      MIL_BACKUP_ROOT: ${{ runner.temp }}/mil-e2e-backup
+    steps:
+      - name: Checkout reviewed commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install isolated backend dependencies
+        run: python -m pip install -e ".[dev,integrations]"
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Set up pinned pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11.9.0
+          run_install: false
+
+      - name: Install locked web dependencies
+        working-directory: apps/web
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Playwright Chromium
+        working-directory: apps/web
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Run isolated browser regression (temporary SQLite + synthetic seed)
+        working-directory: apps/web
+        run: pnpm exec playwright test e2e/research-workflow.spec.ts --reporter=line
