@@ -1,0 +1,4 @@
+valid-verified-synthetic.json: accepted 2 fixture bars
+valid-verified-synthetic.json: rejected (synthetic data requires fixture mode)
+valid-unavailable.json: rejected (export status is UNAVAILABLE)
+invalid-price-type.json: rejected (malformed market export)

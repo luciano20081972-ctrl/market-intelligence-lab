@@ -1,0 +1,592 @@
+{
+  "$defs": {
+    "Bar": {
+      "additionalProperties": false,
+      "properties": {
+        "basis": {
+          "const": "UNADJUSTED",
+          "title": "Basis",
+          "type": "string"
+        },
+        "effective_time": {
+          "format": "date-time",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$",
+          "title": "Effective Time",
+          "type": "string"
+        },
+        "event_time": {
+          "format": "date-time",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$",
+          "title": "Event Time",
+          "type": "string"
+        },
+        "prices": {
+          "$ref": "#/$defs/Prices"
+        },
+        "provenance": {
+          "$ref": "#/$defs/Provenance"
+        },
+        "publication_time": {
+          "format": "date-time",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$",
+          "title": "Publication Time",
+          "type": "string"
+        },
+        "retrieval_time": {
+          "format": "date-time",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$",
+          "title": "Retrieval Time",
+          "type": "string"
+        }
+      },
+      "required": [
+        "event_time",
+        "publication_time",
+        "effective_time",
+        "retrieval_time",
+        "prices",
+        "provenance",
+        "basis"
+      ],
+      "title": "Bar",
+      "type": "object"
+    },
+    "CorporateAction": {
+      "additionalProperties": false,
+      "properties": {
+        "amount": {
+          "anyOf": [
+            {
+              "pattern": "^(?:0|[1-9][0-9]{0,11})(?:\\.[0-9]{1,8})?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Amount"
+        },
+        "currency": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Z]{3}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Currency"
+        },
+        "effective_time": {
+          "format": "date-time",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$",
+          "title": "Effective Time",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "split",
+            "reverse_split",
+            "dividend",
+            "symbol_change"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "new_symbol": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9.^/_\\-]{1,48}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "New Symbol"
+        },
+        "old_symbol": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9.^/_\\-]{1,48}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Old Symbol"
+        },
+        "provenance": {
+          "$ref": "#/$defs/Provenance"
+        },
+        "publication_time": {
+          "format": "date-time",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$",
+          "title": "Publication Time",
+          "type": "string"
+        },
+        "ratio": {
+          "anyOf": [
+            {
+              "pattern": "^(?:0|[1-9][0-9]{0,11})(?:\\.[0-9]{1,8})?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ratio"
+        },
+        "retrieval_time": {
+          "format": "date-time",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$",
+          "title": "Retrieval Time",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "effective_time",
+        "publication_time",
+        "retrieval_time",
+        "provenance"
+      ],
+      "title": "CorporateAction",
+      "type": "object"
+    },
+    "ExportRequest": {
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "dataset": {
+            "const": "REAL"
+          }
+        },
+        "required": [
+          "dataset"
+        ]
+      },
+      "properties": {
+        "as_of": {
+          "format": "date-time",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$",
+          "title": "As Of",
+          "type": "string"
+        },
+        "calendar": {
+          "pattern": "^[A-Z0-9]{4}$",
+          "title": "Calendar",
+          "type": "string"
+        },
+        "dataset": {
+          "enum": [
+            "REAL",
+            "SYNTHETIC"
+          ],
+          "title": "Dataset",
+          "type": "string"
+        },
+        "end_session": {
+          "format": "date",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "title": "End Session",
+          "type": "string"
+        },
+        "interval": {
+          "const": "1d",
+          "default": "1d",
+          "title": "Interval",
+          "type": "string"
+        },
+        "max_retrieval_age_seconds": {
+          "maximum": 315576000,
+          "minimum": 1,
+          "title": "Max Retrieval Age Seconds",
+          "type": "integer"
+        },
+        "provider": {
+          "pattern": "^[a-z0-9][a-z0-9_.\\-]{0,47}$",
+          "title": "Provider",
+          "type": "string"
+        },
+        "start_session": {
+          "format": "date",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "title": "Start Session",
+          "type": "string"
+        },
+        "symbol": {
+          "pattern": "^[A-Z][A-Z0-9.\\-]{0,15}$",
+          "title": "Symbol",
+          "type": "string"
+        }
+      },
+      "required": [
+        "symbol",
+        "provider",
+        "dataset",
+        "calendar",
+        "start_session",
+        "end_session",
+        "as_of",
+        "max_retrieval_age_seconds"
+      ],
+      "then": {
+        "properties": {
+          "provider": {
+            "not": {
+              "const": "synthetic"
+            }
+          }
+        }
+      },
+      "title": "ExportRequest",
+      "type": "object"
+    },
+    "Instrument": {
+      "additionalProperties": false,
+      "properties": {
+        "currency": {
+          "pattern": "^[A-Z]{3}$",
+          "title": "Currency",
+          "type": "string"
+        },
+        "exchange": {
+          "pattern": "^[A-Z0-9 .\\-]{1,32}$",
+          "title": "Exchange",
+          "type": "string"
+        },
+        "instrument_id": {
+          "format": "uuid",
+          "title": "Instrument Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "STOCK",
+          "title": "Kind",
+          "type": "string"
+        },
+        "symbol": {
+          "pattern": "^[A-Z][A-Z0-9.\\-]{0,15}$",
+          "title": "Symbol",
+          "type": "string"
+        }
+      },
+      "required": [
+        "instrument_id",
+        "symbol",
+        "exchange",
+        "currency",
+        "kind"
+      ],
+      "title": "Instrument",
+      "type": "object"
+    },
+    "Issue": {
+      "enum": [
+        "missing_observation",
+        "no_open_sessions",
+        "session_not_closed",
+        "stale_retrieval",
+        "duplicate_observation",
+        "conflicting_sources",
+        "invalid_timestamp",
+        "after_as_of",
+        "invalid_price_or_volume",
+        "unsupported_instrument",
+        "provider_error",
+        "rate_limited",
+        "network_unavailable",
+        "provider_access_denied",
+        "adjustment_unverified",
+        "provenance_unverified",
+        "calendar_unverified",
+        "conflict_scan_unverified",
+        "input_scope_mismatch",
+        "input_limit_exceeded",
+        "corporate_action_unverified"
+      ],
+      "title": "Issue",
+      "type": "string"
+    },
+    "Observation": {
+      "additionalProperties": false,
+      "properties": {
+        "bar": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Bar"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "issues": {
+          "items": {
+            "$ref": "#/$defs/Issue"
+          },
+          "maxItems": 21,
+          "title": "Issues",
+          "type": "array"
+        },
+        "session": {
+          "$ref": "#/$defs/SessionWindow"
+        },
+        "status": {
+          "$ref": "#/$defs/Status"
+        }
+      },
+      "required": [
+        "session",
+        "status",
+        "issues",
+        "bar"
+      ],
+      "title": "Observation",
+      "type": "object"
+    },
+    "Prices": {
+      "additionalProperties": false,
+      "properties": {
+        "close": {
+          "pattern": "^(?:0|[1-9][0-9]{0,11})(?:\\.[0-9]{1,8})?$",
+          "title": "Close",
+          "type": "string"
+        },
+        "high": {
+          "pattern": "^(?:0|[1-9][0-9]{0,11})(?:\\.[0-9]{1,8})?$",
+          "title": "High",
+          "type": "string"
+        },
+        "low": {
+          "pattern": "^(?:0|[1-9][0-9]{0,11})(?:\\.[0-9]{1,8})?$",
+          "title": "Low",
+          "type": "string"
+        },
+        "open": {
+          "pattern": "^(?:0|[1-9][0-9]{0,11})(?:\\.[0-9]{1,8})?$",
+          "title": "Open",
+          "type": "string"
+        },
+        "volume": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Volume",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "open",
+        "high",
+        "low",
+        "close",
+        "volume"
+      ],
+      "title": "Prices",
+      "type": "object"
+    },
+    "Provenance": {
+      "additionalProperties": false,
+      "properties": {
+        "provider": {
+          "pattern": "^[a-z0-9][a-z0-9_.\\-]{0,47}$",
+          "title": "Provider",
+          "type": "string"
+        },
+        "record_id": {
+          "format": "uuid",
+          "title": "Record Id",
+          "type": "string"
+        },
+        "reported_symbol": {
+          "pattern": "^[A-Za-z0-9.^/_\\-]{1,48}$",
+          "title": "Reported Symbol",
+          "type": "string"
+        },
+        "revision": {
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "source_checksum": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Source Checksum",
+          "type": "string"
+        },
+        "source_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Source Id"
+        }
+      },
+      "required": [
+        "provider",
+        "reported_symbol",
+        "source_id",
+        "record_id",
+        "revision",
+        "source_checksum"
+      ],
+      "title": "Provenance",
+      "type": "object"
+    },
+    "SessionWindow": {
+      "additionalProperties": false,
+      "properties": {
+        "close_time": {
+          "format": "date-time",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$",
+          "title": "Close Time",
+          "type": "string"
+        },
+        "early_close": {
+          "title": "Early Close",
+          "type": "boolean"
+        },
+        "open_time": {
+          "format": "date-time",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$",
+          "title": "Open Time",
+          "type": "string"
+        },
+        "session_date": {
+          "format": "date",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "title": "Session Date",
+          "type": "string"
+        }
+      },
+      "required": [
+        "session_date",
+        "open_time",
+        "close_time",
+        "early_close"
+      ],
+      "title": "SessionWindow",
+      "type": "object"
+    },
+    "Status": {
+      "enum": [
+        "VERIFIED",
+        "DEGRADED",
+        "STALE",
+        "UNAVAILABLE",
+        "UNKNOWN"
+      ],
+      "title": "Status",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "calendar_coverage": {
+      "enum": [
+        "CONFIRMED",
+        "UNKNOWN"
+      ],
+      "title": "Calendar Coverage",
+      "type": "string"
+    },
+    "calendar_timezone": {
+      "anyOf": [
+        {
+          "maxLength": 80,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Calendar Timezone"
+    },
+    "conflict_scan_coverage": {
+      "enum": [
+        "CONFIRMED",
+        "UNKNOWN"
+      ],
+      "title": "Conflict Scan Coverage",
+      "type": "string"
+    },
+    "corporate_action_coverage": {
+      "const": "UNKNOWN",
+      "title": "Corporate Action Coverage",
+      "type": "string"
+    },
+    "corporate_actions": {
+      "items": {
+        "$ref": "#/$defs/CorporateAction"
+      },
+      "maxItems": 366,
+      "title": "Corporate Actions",
+      "type": "array"
+    },
+    "instrument": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Instrument"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "issues": {
+      "items": {
+        "$ref": "#/$defs/Issue"
+      },
+      "maxItems": 21,
+      "title": "Issues",
+      "type": "array"
+    },
+    "observations": {
+      "items": {
+        "$ref": "#/$defs/Observation"
+      },
+      "maxItems": 366,
+      "title": "Observations",
+      "type": "array"
+    },
+    "request": {
+      "$ref": "#/$defs/ExportRequest"
+    },
+    "schema_version": {
+      "const": "1.0.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "status": {
+      "$ref": "#/$defs/Status"
+    }
+  },
+  "required": [
+    "schema_version",
+    "request",
+    "instrument",
+    "status",
+    "issues",
+    "calendar_timezone",
+    "calendar_coverage",
+    "conflict_scan_coverage",
+    "observations",
+    "corporate_actions",
+    "corporate_action_coverage"
+  ],
+  "title": "MarketExport",
+  "type": "object"
+}
