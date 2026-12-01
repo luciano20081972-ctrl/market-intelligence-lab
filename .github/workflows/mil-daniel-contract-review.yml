@@ -1,0 +1,49 @@
+name: MIL-Daniel isolated contract review
+
+on:
+  pull_request:
+    paths:
+      - "integrations/mil-daniel-market-data/**"
+      - ".github/workflows/mil-daniel-contract-review.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  contract:
+    name: Fixture contract and source-policy tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: integrations/mil-daniel-market-data
+    steps:
+      - name: Checkout exact pull request head
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - name: Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install pinned isolated contract dependencies
+        run: |
+          python -m pip install --disable-pip-version-check -r requirements.txt
+
+      - name: Verify the committed evidence and source checksums
+        run: sha256sum -c SHA256SUMS
+
+      - name: Independently run isolated unit and adversarial tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Verify original synthetic-to-real regression is rejected
+        env:
+          PYTHONPATH: tests
+        run: python -m unittest -v test_source_policy.TestSourcePolicy.test_exact_relabel_regression_at_both_boundaries
+
+      - name: Verify fixture-only demonstration
+        run: python -m market_contract.demo
