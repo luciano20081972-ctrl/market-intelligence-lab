@@ -19,8 +19,6 @@ jobs:
     env:
       MIL_REFERENCE_NETWORK_ENABLED: "false"
       MIL_SCHEDULER_ENABLED: "false"
-      MIL_RAW_OBJECT_STORE_ROOT: ${{ runner.temp }}/mil-e2e-raw
-      MIL_BACKUP_ROOT: ${{ runner.temp }}/mil-e2e-backup
     steps:
       - name: Checkout reviewed commit
         uses: actions/checkout@v4
@@ -58,4 +56,7 @@ jobs:
 
       - name: Run isolated browser regression (temporary SQLite + synthetic seed)
         working-directory: apps/web
+        env:
+          MIL_RAW_OBJECT_STORE_ROOT: ${{ runner.temp }}/mil-e2e-raw
+          MIL_BACKUP_ROOT: ${{ runner.temp }}/mil-e2e-backup
         run: pnpm exec playwright test e2e/research-workflow.spec.ts --reporter=line
