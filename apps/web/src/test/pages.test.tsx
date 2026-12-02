@@ -11,7 +11,7 @@ import { asset, bar, systemInfo, watchlist } from "./fixtures";
 import { renderPage } from "./render";
 
 vi.mock("../api", () => ({ api: {
-  health: vi.fn(), systemInfo: vi.fn(), marketFoundation: vi.fn(), dataSources: vi.fn(), assets: vi.fn(), asset: vi.fn(),
+  health: vi.fn(), systemInfo: vi.fn(), marketFoundation: vi.fn(), operationsCenter: vi.fn(), dataSources: vi.fn(), assets: vi.fn(), asset: vi.fn(),
   prices: vi.fn(), watchlists: vi.fn(), createWatchlist: vi.fn(), renameWatchlist: vi.fn(),
   deleteWatchlist: vi.fn(), addAsset: vi.fn(), removeAsset: vi.fn(),
 }}));
@@ -33,6 +33,7 @@ beforeEach(() => {
   mocked.systemInfo.mockResolvedValue(systemInfo);
   mocked.marketFoundation.mockResolvedValue({ catalog_securities: 9, historical_assets: 0, real_price_bars: 0, realtime_active: 0, operating_mode: "ECONOMY", automatic_refresh: "ACTIVE", real_market_status: "NOT_CONFIGURED", message: "REAL MARKET DATA NOT CONFIGURED" });
   mocked.dataSources.mockResolvedValue([]);
+  mocked.operationsCenter.mockResolvedValue({ overall: "ready", categories: {}, open_alerts: 0, stale_datasets: 0, maintenance: { enabled: false, reason: null }, latest_backup: null });
   mocked.watchlists.mockResolvedValue([]);
   mocked.assets.mockResolvedValue({ items: [], pagination: { page: 1, page_size: 10, total: 0, pages: 0 } });
   mocked.asset.mockResolvedValue(asset);
@@ -63,7 +64,7 @@ describe("application states", () => {
   it("shows system readiness, beginner next steps, and workflow shortcuts", async () => {
     renderPage(<Overview />);
     expect(await screen.findByRole("heading", { name: "Research dashboard" })).toBeInTheDocument();
-    expect(screen.getByText("System ready")).toBeInTheDocument();
+    expect(await screen.findByText("System ready")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Getting started" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /View Watchlists/ })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Test a Strategy/ })).toBeInTheDocument();
@@ -74,6 +75,23 @@ describe("application states", () => {
     mocked.systemInfo.mockRejectedValue(new Error("API offline"));
     renderPage(<Overview />);
     expect(await screen.findByRole("alert")).toHaveTextContent("API offline");
+  });
+
+  it("retries an unsuccessful asset query and restores an empty result", async () => {
+    mocked.assets.mockRejectedValueOnce(new Error("Network unavailable"));
+    renderPage(<AssetExplorer />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Network unavailable");
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("No matching assets")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("preserves a bookmarked asset query and can reset the filters", async () => {
+    renderPage(<AssetExplorer />, "/assets?search=MSFT&status=all&sort=name&page=2");
+    expect(screen.getByRole("searchbox", { name: "Search assets" })).toHaveValue("MSFT");
+    await waitFor(() => expect(mocked.assets).toHaveBeenCalledWith("page=2&page_size=10&sort_by=name&search=MSFT"));
+    await userEvent.click(screen.getByRole("button", { name: "Reset filters" }));
+    await waitFor(() => expect(mocked.assets).toHaveBeenCalledWith("page=1&page_size=10&sort_by=symbol&active=true"));
   });
 
   it("shows an empty asset state", async () => {

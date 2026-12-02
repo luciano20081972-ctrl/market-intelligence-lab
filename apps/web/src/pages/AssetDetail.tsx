@@ -3,26 +3,107 @@ import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { api } from "../api";
-import { ErrorState, LoadingState } from "../components/States";
+import { EmptyState, ErrorState, LoadingState } from "../components/States";
+import { marketPrice, marketTime, statusText } from "../marketPresentation";
+
+const chartDate = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
+const day = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeZone: "UTC" });
+const chartTick = { fill: "var(--muted)", fontSize: 12 };
+const tooltip = { background: "var(--surface)", color: "var(--text)", border: "1px solid var(--control-border)" };
 
 export function AssetDetail() {
   const { symbol = "" } = useParams();
   const [range, setRange] = useState(90);
+  const [showAll, setShowAll] = useState(false);
   const asset = useQuery({ queryKey: ["asset", symbol], queryFn: () => api.asset(symbol) });
   const prices = useQuery({ queryKey: ["prices", symbol], queryFn: () => api.prices(symbol) });
   if (asset.isLoading || prices.isLoading) return <LoadingState label={`Loading ${symbol}`} />;
   const error = asset.error || prices.error;
-  if (error) return <ErrorState error={error} />;
-  const rows = [...prices.data!.items].reverse().slice(-range);
-  const chart = rows.map(bar => ({ date: new Date(bar.event_time).toLocaleDateString(undefined, { month: "short", day: "numeric" }), close: Number(bar.close), volume: bar.volume }));
-  const latest = prices.data!.items[0];
-  return <section>
+  if (error) return <ErrorState error={error} retry={() => { void Promise.all([asset.refetch(), prices.refetch()]); }} />;
+  if (!asset.data || !prices.data) return <EmptyState title="No security found" detail="Return to the asset explorer and select a security." />;
+
+  const security = asset.data;
+  const rows = prices.data.items.slice(0, range);
+  const latest = rows[0];
+  const oldest = rows.at(-1);
+  const sources = [...new Set(rows.map(bar => bar.source_name))];
+  const classifications = new Set(rows.map(bar => bar.is_demonstration_data));
+  const classification = classifications.size > 1
+    ? "Mixed demonstration and other stored data" : latest?.is_demonstration_data ? "Synthetic demonstration" : "Stored market data";
+  const chart = [...rows].reverse().map(bar => ({ date: chartDate.format(new Date(bar.event_time)), close: Number(bar.close), volume: bar.volume }));
+
+  return <section className="asset-detail">
     <Link className="back-link" to="/assets">← Asset explorer</Link>
-    <div className="asset-hero"><div><div className="symbol-line"><h1>{asset.data!.symbol}</h1><span className="tag">{asset.data!.asset_type}</span></div><p>{asset.data!.name}</p><div className="metadata"><span>{asset.data!.exchange}</span><span>{asset.data!.currency}</span><span>{asset.data!.sector ?? "Diversified"}</span><span>{asset.data!.industry ?? "—"}</span></div></div><div className="quote"><span>Latest demo close</span><strong>{latest ? `$${Number(latest.close).toFixed(2)}` : "—"}</strong><small>{latest ? new Date(latest.event_time).toLocaleString() : "No stored bars"}</small></div></div>
-    <div className="range-buttons" aria-label="Select date range">{[30, 90, 120].map(days => <button className={range === days ? "active" : ""} onClick={() => setRange(days)} key={days}>{days}D</button>)}</div>
-    <article className="panel chart-panel"><div className="panel-title"><div><p className="eyebrow">PRICE HISTORY</p><h2>Adjusted close</h2></div><span>{rows.length} daily observations</span></div><div className="chart"><ResponsiveContainer width="100%" height={300}><LineChart data={chart}><CartesianGrid stroke="#26313d" vertical={false} /><XAxis dataKey="date" tick={{ fill: "#8291a3", fontSize: 11 }} minTickGap={30} /><YAxis domain={["auto", "auto"]} tick={{ fill: "#8291a3", fontSize: 11 }} width={60} /><Tooltip contentStyle={{ background: "#101720", border: "1px solid #2b3744" }} /><Line type="monotone" dataKey="close" stroke="#4fd1a1" dot={false} strokeWidth={2} /></LineChart></ResponsiveContainer></div>
-      <div className="chart volume"><ResponsiveContainer width="100%" height={120}><BarChart data={chart}><XAxis dataKey="date" hide /><YAxis hide /><Tooltip contentStyle={{ background: "#101720", border: "1px solid #2b3744" }} /><Bar dataKey="volume" fill="#3d6d80" /></BarChart></ResponsiveContainer></div></article>
-    <article className="panel"><div className="panel-title"><div><p className="eyebrow">PROVENANCE</p><h2>Source and freshness</h2></div></div>{latest && <dl className="detail-list compact"><div><dt>Source</dt><dd>{latest.source_name}</dd></div><div><dt>Event time</dt><dd>{new Date(latest.event_time).toLocaleString()}</dd></div><div><dt>Publication time</dt><dd>{new Date(latest.publication_time).toLocaleString()}</dd></div><div><dt>Effective time</dt><dd>{new Date(latest.effective_time).toLocaleString()}</dd></div><div><dt>Retrieved</dt><dd>{new Date(latest.retrieval_time).toLocaleString()}</dd></div><div><dt>Classification</dt><dd>Synthetic demonstration</dd></div></dl>}</article>
-    <div className="table-card"><table><thead><tr><th>Date</th><th>Open</th><th>High</th><th>Low</th><th>Close</th><th>Volume</th><th>Source</th></tr></thead><tbody>{[...rows].reverse().slice(0, 30).map(bar => <tr key={bar.id}><td>{new Date(bar.event_time).toLocaleDateString()}</td><td className="number">{Number(bar.open).toFixed(2)}</td><td className="number">{Number(bar.high).toFixed(2)}</td><td className="number">{Number(bar.low).toFixed(2)}</td><td className="number">{Number(bar.close).toFixed(2)}</td><td className="number">{bar.volume.toLocaleString()}</td><td>{bar.source_name}</td></tr>)}</tbody></table></div>
+    <div className="asset-hero">
+      <div><div className="symbol-line"><h1>{security.symbol}</h1><span className="tag">{security.asset_type}</span></div>
+        <p>{security.name}</p>
+        <div className="metadata"><span>{security.exchange}</span><span>{security.currency}</span>
+          {security.sector && <span>{security.sector}</span>}{security.industry && <span>{security.industry}</span>}
+        </div>
+      </div>
+      <div className="quote"><span>{latest?.is_demonstration_data ? "Latest demonstration close" : "Latest stored close"}</span>
+        <strong>{latest ? marketPrice(latest.close, security.currency) : "Unavailable"}</strong>
+        <small>{latest ? <time dateTime={latest.event_time}>{marketTime(latest.event_time)} UTC</time> : "No stored bars"}</small>
+      </div>
+    </div>
+    {latest && oldest ? <>
+      <figure className="panel chart-panel" aria-labelledby="price-heading" aria-describedby="price-description">
+        <div className="panel-title">
+          <div><h2 id="price-heading">Price and volume history</h2><p className="muted">Daily close in {security.currency} · Volume in shares</p></div>
+          <div className="range-buttons" role="group" aria-label="Number of price bars">{[30, 90, 120].map(count =>
+            <button type="button" aria-pressed={range === count} onClick={() => { setRange(count); setShowAll(false); }} key={count}>{count} bars</button>,
+          )}</div>
+        </div>
+        <div aria-hidden="true">
+          <div className="chart"><ResponsiveContainer width="100%" height={250}>
+            <LineChart data={chart} accessibilityLayer={false}>
+              <CartesianGrid stroke="var(--line)" vertical={false} />
+              <XAxis dataKey="date" tick={chartTick} minTickGap={32} />
+              <YAxis domain={["auto", "auto"]} tick={chartTick} width={50} />
+              <Tooltip contentStyle={tooltip} labelStyle={{ color: "var(--text)" }} />
+              <Line type="monotone" dataKey="close" name={`Close (${security.currency})`} stroke="var(--accent)" dot={false} strokeWidth={2} isAnimationActive={false} />
+            </LineChart>
+          </ResponsiveContainer></div>
+          <div className="chart volume"><ResponsiveContainer width="100%" height={95}>
+            <BarChart data={chart} accessibilityLayer={false}>
+              <XAxis dataKey="date" hide /><YAxis hide />
+              <Tooltip contentStyle={tooltip} labelStyle={{ color: "var(--text)" }} />
+              <Bar dataKey="volume" name="Volume (shares)" fill="var(--chart-volume)" isAnimationActive={false} />
+            </BarChart>
+          </ResponsiveContainer></div>
+        </div>
+        <figcaption id="price-description"><strong>{rows.length} daily bars</strong> from {day.format(new Date(oldest.event_time))} to {day.format(new Date(latest.event_time))} (UTC). Prices from {sources.join(", ")}. See the <a href="#price-data-table">price data table</a> for individual observations.</figcaption>
+      </figure>
+      <section className="panel provenance" aria-labelledby="provenance-heading">
+        <div className="panel-title"><h2 id="provenance-heading">Source and freshness</h2><span className="tag">{statusText(security.freshness)}</span></div>
+        <dl className="detail-list compact">
+          <div><dt>Latest source</dt><dd>{latest.source_name}</dd></div>
+          <div><dt>Classification</dt><dd>{classification}</dd></div>
+          {([["Event time", latest.event_time], ["Publication time", latest.publication_time], ["Effective time", latest.effective_time], ["Retrieved", latest.retrieval_time]] as const).map(([label, timestamp]) =>
+            <div key={label}><dt>{label}</dt><dd><time dateTime={timestamp}>{marketTime(timestamp)} UTC</time></dd></div>,
+          )}
+        </dl>
+      </section>
+      <section className="table-card price-data" aria-labelledby="price-data-table">
+        <div className="table-title">
+          <h2 id="price-data-table" tabIndex={-1}>Price data table</h2>
+          {rows.length > 30 && <button type="button" aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>{showAll ? "Show latest 30 bars" : `Show all ${rows.length} bars`}</button>}
+        </div>
+        <div className="table-wrap" role="region" aria-label="Daily price and volume observations" tabIndex={0}>
+          <table>
+            <caption className="sr-only">Daily stored prices in {security.currency} and volume in shares, newest first</caption>
+            <thead><tr>{["Date (UTC)", "Open", "High", "Low", "Close", "Volume (shares)", "Source"].map((label, index) =>
+              <th scope="col" className={index > 0 && index < 6 ? "number" : undefined} key={label}>{label}</th>,
+            )}</tr></thead>
+            <tbody>{(showAll ? rows : rows.slice(0, 30)).map(bar => <tr key={bar.id}>
+              <th scope="row" className="data-row-heading"><time dateTime={bar.event_time}>{day.format(new Date(bar.event_time))}</time></th>
+              {[bar.open, bar.high, bar.low, bar.close].map((value, index) => <td className="number" key={index}>{Number(value).toFixed(2)}</td>)}
+              <td className="number">{bar.volume.toLocaleString()}</td>
+              <td>{bar.source_name}<small>{bar.is_demonstration_data ? "Synthetic" : "Stored market data"}</small></td>
+            </tr>)}</tbody>
+          </table>
+        </div>
+      </section>
+    </> : <EmptyState title="No stored prices" detail="This security is in the catalog. Price and volume history is unavailable." />}
   </section>;
 }
