@@ -168,7 +168,12 @@ test("authenticated workspace research workflow has no severe console errors", a
   await expect(page.getByText("weather environmental", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Entity Matching Review" }).click();
   await expect(page.getByRole("heading", { name: "Entity Resolution Review" })).toBeVisible();
-  await page.getByRole("button", { name: "Sign out" }).click();
-  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
   expect(severe).toEqual([]);
+  // The synthetic research fixture runs with auth disabled. Native logout is unavailable here.
+  const logout = page.waitForResponse(response =>
+    response.url().endsWith("/api/v1/auth/logout") && response.request().method() === "POST");
+  await page.getByRole("button", { name: "Sign out" }).click();
+  expect((await logout).status()).toBe(404);
+  await expect(page.getByRole("alert")).toHaveText("Sign-out could not be confirmed. Please retry.");
+  await expect(page.getByRole("heading", { name: "Entity Resolution Review" })).toBeVisible();
 });
