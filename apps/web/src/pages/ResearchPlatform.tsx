@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
 import { api } from "../api";
 import { EmptyState, ErrorState, LoadingState } from "../components/States";
+import { marketTime } from "../marketPresentation";
 
 const levels = ["LEVEL_0", "LEVEL_1", "LEVEL_2", "LEVEL_3", "LEVEL_4"];
 const labels: Record<string, string> = {
@@ -41,12 +42,33 @@ export function FeatureExplorer() {
 export function ResearchFunnel() {
   const client = useQueryClient();
   const query = useQuery({ queryKey: ["screening-runs"], queryFn: api.screeningRuns });
-  const run = useMutation({ mutationFn: api.runReferenceScreening, onSuccess: async () => { await client.invalidateQueries({ queryKey: ["screening-runs"] }); } });
+  const run = useMutation({
+    mutationFn: api.runReferenceScreening,
+    onSuccess: async () => { await client.invalidateQueries({ queryKey: ["screening-runs"] }); },
+  });
   const latest = query.data?.items[0];
-  return <section><div className="page-heading"><div><p className="eyebrow">PROGRESSIVE RESOLUTION</p><h1>Research Funnel</h1><p>Transparent research prioritization constrained by data and compute budgets—not an investment recommendation.</p></div><button onClick={() => run.mutate()} disabled={run.isPending}>{run.isPending ? "Running…" : "Run reference screen"}</button></div>
-    {query.error ? <ErrorState error={query.error} /> : null}{query.isLoading ? <LoadingState label="Loading screening runs" /> : null}
-    {latest ? <><div className="research-funnel">{levels.map((level, index) => <div key={level}><article className="panel"><p className="eyebrow">{level}</p><h2>{latest.funnel[level]}</h2><p>{labels[level]}</p></article>{index < levels.length - 1 ? <span aria-hidden="true">↓</span> : null}</div>)}</div>
-      <p><Link to={`/research/screening-runs/${latest.id}`}>Inspect screening decisions and reason codes</Link></p></> : <EmptyState title="No screening run" detail="Run the deterministic 100-company fixture." />}</section>;
+  return <section className="funnel-page">
+    <div className="page-heading">
+      <div><h1>Research Funnel</h1><p>Review how the reference screen prioritizes companies under data and compute limits.</p></div>
+      <button className="primary" onClick={() => run.mutate()} disabled={run.isPending}>{run.isPending ? "Running…" : "Run reference screen"}</button>
+    </div>
+    <p className="platform-note"><strong>Reference research only.</strong> This deterministic screen surfaces candidates for further investigation. Its counts and scores do not validate a finding or recommend an investment.</p>
+    {run.isPending && <p role="status">Running the reference screening fixture…</p>}
+    {run.error && <ErrorState error={run.error} />}
+    {query.error ? <ErrorState error={query.error} retry={() => { void query.refetch(); }} />
+      : query.isLoading ? <LoadingState label="Loading screening runs" />
+      : latest ? <section className="panel funnel-results" aria-labelledby="latest-screening">
+        <div className="panel-title"><div><h2 id="latest-screening">Latest screening run</h2>
+          <p className="muted">As of <time dateTime={latest.as_of_time}>{marketTime(latest.as_of_time)} UTC</time></p></div></div>
+        <dl className="coverage-metrics">
+          {levels.map(level => <div key={level}><dt>{labels[level]}</dt><dd>{latest.funnel[level]}</dd></div>)}
+        </dl>
+        <div className="panel-links">
+          <Link to={`/research/screening-runs/${latest.id}`}>Inspect screening decisions and reason codes</Link>
+          <Link to="/research/candidates">Open candidate records</Link>
+        </div>
+      </section> : <EmptyState title="No screening run" detail="Run the deterministic 100-company fixture to see how each screening stage narrows the universe." />}
+  </section>;
 }
 
 export function ScreeningRunDetail() {
@@ -55,7 +77,7 @@ export function ScreeningRunDetail() {
   if (query.isLoading) return <LoadingState label="Loading screening decision evidence" />;
   if (query.error) return <ErrorState error={query.error} />;
   return <section><Link className="back-link" to="/research/funnel">← Research Funnel</Link><div className="page-heading"><div><p className="eyebrow">REPRODUCIBLE RUN</p><h1>Screening Run Detail</h1><p>Checksum {query.data?.checksum.slice(0, 16)} · as of {query.data && new Date(query.data.as_of_time).toLocaleString()}</p></div></div>
-    <div className="table-wrap"><table><thead><tr><th>Entity</th><th>Level</th><th>Score</th><th>Decision</th><th>Reasons</th></tr></thead><tbody>{query.data?.decisions.slice(0, 100).map((item) => <tr key={item.id}><td>{item.entity_id.slice(0, 8)}</td><td>{item.level}</td><td>{item.score}</td><td>{item.recommendation}</td><td>{item.reason_codes.join(", ")}</td></tr>)}</tbody></table></div></section>;
+    <div className="table-wrap" role="region" aria-label="Screening decision evidence" tabIndex={0}><table><thead><tr><th scope="col">Entity</th><th scope="col">Level</th><th scope="col">Score</th><th scope="col">Decision</th><th scope="col">Reasons</th></tr></thead><tbody>{query.data?.decisions.slice(0, 100).map((item) => <tr key={item.id}><td>{item.entity_id.slice(0, 8)}</td><td>{item.level}</td><td>{item.score}</td><td>{item.recommendation}</td><td>{item.reason_codes.join(", ")}</td></tr>)}</tbody></table></div></section>;
 }
 
 export function ResearchCandidateDetail() {
