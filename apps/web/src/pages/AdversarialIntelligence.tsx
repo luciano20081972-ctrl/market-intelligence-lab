@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
 import { api } from "../api";
-import { ErrorState, LoadingState } from "../components/States";
+import { EmptyState, ErrorState, LoadingState } from "../components/States";
 
 function Field({ label, value }: { label: string; value: unknown }) {
   return <div><strong>{label}</strong><p>{typeof value === "string" ? value : JSON.stringify(value)}</p></div>;
@@ -70,13 +70,17 @@ export function CounterfactualDetailPage() {
 
 export function ResearchDossierPage() {
   const query = useQuery({ queryKey: ["research-dossiers"], queryFn: api.researchDossiers });
-  return <section><div className="page-heading"><div><p className="eyebrow">TRACEABLE RESEARCH PACKAGE</p><h1>Research Dossier</h1><p>Evidence, contradictions, assumptions, scenarios, counterfactuals, and falsification conditions—never a BUY/SELL recommendation.</p></div></div>{query.isLoading ? <LoadingState label="Loading dossiers" /> : query.isError ? <ErrorState error={query.error} /> : query.data?.items.map(item => <article className="panel" key={String(item.id)}><h2>{String(item.title)}</h2><Link to={`/research/dossiers/${String(item.id)}`}>Open dossier</Link></article>)}</section>;
+  return <section><div className="page-heading"><div><p className="eyebrow">TRACEABLE RESEARCH PACKAGE</p><h1>Research Dossier</h1><p>Evidence, contradictions, assumptions, scenarios, counterfactuals, and falsification conditions—never a BUY/SELL recommendation.</p></div></div>{query.isLoading ? <LoadingState label="Loading dossiers" /> : query.isError ? <ErrorState error={query.error} retry={() => { void query.refetch(); }} /> : !query.data?.items.length ? <EmptyState title="No research dossiers" detail="Dossiers appear when evidence is compiled." /> : query.data.items.map(item => <article className="panel" key={String(item.id)}><h2>{String(item.title)}</h2><Link to={`/research/dossiers/${String(item.id)}`}>Open dossier</Link></article>)}</section>;
 }
 
 export function ResearchDossierDetailPage() {
   const { id } = useParams();
   const query = useQuery({ queryKey: ["research-dossier", id], queryFn: () => api.researchDossier(id!), enabled: Boolean(id) });
   if (query.isLoading) return <LoadingState label="Loading dossier" />;
-  if (query.isError) return <ErrorState error={query.error} />;
-  return <section><Link className="back-link" to="/research/dossiers">← Research Dossiers</Link><h1>{String(query.data?.title)}</h1><pre className="json-block">{JSON.stringify(query.data?.sections, null, 2)}</pre><div className="disclaimer">No investment recommendation. Every conclusion must remain traceable to evidence.</div></section>;
+  if (query.isError) return <ErrorState error={query.error} retry={() => { void query.refetch(); }} />;
+  return <section><Link className="back-link" to="/research/dossiers">← Research Dossiers</Link><div className="page-heading"><div><h1>{String(query.data?.title)}</h1><p>Conclusions and assumptions must remain traceable to evidence.</p></div></div>
+    <p className="platform-note">No investment recommendation. Review contradictory evidence and falsification criteria.</p>
+    <section className="panel" aria-labelledby="dossier-evidence-title"><h2 id="dossier-evidence-title">Evidence and assumptions</h2>
+      <pre className="json-block" role="region" aria-label="Dossier sections" tabIndex={0}>{JSON.stringify(query.data?.sections, null, 2)}</pre>
+    </section></section>;
 }

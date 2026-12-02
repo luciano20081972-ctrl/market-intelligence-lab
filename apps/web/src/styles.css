@@ -463,3 +463,19 @@ td small, th small { display: block; color: var(--muted); font-weight: 400; marg
   *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; }
   .spinner { animation: none; }
 }
+
+.disclosure-panel { margin: 1rem 0; }
+.disclosure-panel summary { cursor: pointer; font-weight: 650; min-height: 44px; }
+.disclosure-panel[open] summary { margin-bottom: .65rem; }
+.table-wrap td { overflow-wrap: anywhere; }
+.table-wrap .wrap-cell { white-space: normal; overflow-wrap: anywhere; min-width: 12rem; }
+
+.settings-form { display: grid; align-content: start; gap: .85rem; }
+.settings-form button { justify-self: start; max-width: 100%; }
+.settings-form p[role="status"] { margin: 0; }
+.panel .status-text { color: var(--text); font-weight: 700; text-transform: capitalize; }
+.watch-assets .symbol, .watch-assets .price { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  .watch-assets > div { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px; gap: .45rem; }
+  .watchlist .actions { flex-wrap: wrap; }
+}
