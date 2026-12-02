@@ -107,6 +107,7 @@ main { padding: 2rem; max-width: 1500px; margin: 0 auto; }
 .metric { padding: 1.15rem; }
 .metric span { display: block; color: var(--muted); font-size: .76rem; }
 .metric strong { display: block; margin-top: .5rem; font-size: 1.75rem; letter-spacing: -.03em; }
+.metric strong.metric-status { font-size: 1.1rem; overflow-wrap: anywhere; }
 .status-banner { align-items: center; border: 1px solid var(--control-border); border-radius: 7px; display: flex; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; padding: .9rem 1rem; }
 .status-banner.ready { background: var(--accent-bg); border-color: var(--accent-border); }
 .status-banner.attention { background: var(--warning-bg); border-color: var(--warning-border); }
@@ -117,6 +118,7 @@ main { padding: 2rem; max-width: 1500px; margin: 0 auto; }
 .data-state { color: var(--muted); font-size: .7rem; text-transform: capitalize; }
 .platform-note { background: var(--warning-bg); border-left: 3px solid var(--warning-border); color: var(--warning); font-size: .8rem; line-height: 1.5; margin-top: 1rem; padding: .8rem 1rem; }
 .platform-note strong { color: var(--warning); }
+.panel code { overflow-wrap: anywhere; }
 .panel-grid, .source-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
 .panel { padding: 1.2rem; }
 .panel h2 { margin: .15rem 0; font-size: 1.05rem; }
@@ -226,6 +228,7 @@ code { color: var(--accent); background: var(--accent-bg); padding: .15rem .3rem
 .auth-brand small { color: var(--muted); margin-top: .3rem; }
 .asset-search { position: relative; min-width: min(100%, 320px); }
 .asset-search-results { background: var(--surface); border: 1px solid var(--control-border); border-radius: 8px; box-shadow: 0 14px 32px #0008; display: grid; left: 0; max-height: 340px; overflow-y: auto; position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; }
+.asset-search-results [role=listbox] { display: grid; }
 .asset-search-results button { align-items: center; background: transparent; border: 0; border-radius: 0; display: grid; gap: .55rem; grid-template-columns: 58px minmax(0, 1fr) auto; padding: .7rem; text-align: left; }
 .asset-search-results button:hover, .asset-search-results button.active { background: var(--accent-bg); }
 .asset-search-results button span, .asset-search-results button small { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

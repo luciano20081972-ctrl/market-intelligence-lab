@@ -11,6 +11,30 @@ test("operations reports are keyboard reachable on a narrow screen", async ({ pa
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   await page.keyboard.press("ArrowRight");
   await expect.poll(() => schedules.evaluate(element => element.scrollLeft)).toBeGreaterThan(0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByRole("heading", { name: "Deployment readiness", exact: true })).toBeVisible();
+  await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+});
+
+test("watchlist asset search announces and controls suggestions from the keyboard", async ({ page }) => {
+  await page.goto("/watchlists");
+  await page.getByLabel("New watchlist name").fill("Keyboard research");
+  await page.getByRole("button", { name: "Create watchlist" }).click();
+  const search = page.getByRole("combobox", { name: "Add asset to Keyboard research" });
+  await search.fill("AAPL");
+  const option = page.getByRole("option", { name: /AAPL/ });
+  await expect(option).toBeVisible();
+  await expect(search).toHaveAttribute("aria-expanded", "true");
+  await expect(search).toHaveAttribute("aria-activedescendant", (await option.getAttribute("id"))!);
+  await search.press("Escape");
+  await expect(search).toHaveAttribute("aria-expanded", "false");
+  await expect(search).toBeFocused();
+  await expect(option).toHaveCount(0);
+  await search.fill("AAPL");
+  await expect(option).toBeVisible();
+  await search.press("Enter");
+  await expect(page.locator("article.watchlist").filter({ hasText: "Keyboard research" }).getByRole("link", { name: /^AAPL\b/ })).toBeVisible();
 });
 
 test("failed schedule fetch is distinct from an empty response and can retry", async ({ page }) => {
