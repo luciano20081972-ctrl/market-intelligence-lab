@@ -1,13 +1,36 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { api } from "../api";
+import { ReportTable } from "../components/ReportTable";
 import { EmptyState, ErrorState, LoadingState } from "../components/States";
+import { marketPrice, marketTime, metricText } from "../marketPresentation";
 
 export function Backtests() {
   const query = useQuery({ queryKey: ["backtests"], queryFn: api.backtests });
-  if (query.isLoading) return <LoadingState label="Loading backtest history" />;
-  if (query.error) return <ErrorState error={query.error} />;
-  return <section><div className="page-heading"><div><p className="eyebrow">REPRODUCIBLE RUNS</p><h1>Backtests</h1><p>Every result records its strategy version, data provenance, and execution assumptions.</p></div><Link className="button" to="/strategies">New backtest</Link></div>
-    {!query.data!.items.length ? <EmptyState title="No backtests yet" detail="Open Strategy Lab to run the first simulation." /> : <div className="table-card"><table><thead><tr><th>Strategy</th><th>Universe</th><th>Period</th><th className="number">Final equity</th><th className="number">Return</th><th>Status</th></tr></thead><tbody>{query.data!.items.map(run => <tr key={run.id}><td><Link className="symbol" to={`/backtests/${run.id}`}>{run.strategy_name}<small>{new Date(run.created_at).toLocaleString()}</small></Link></td><td>{run.asset_symbols.join(", ")}</td><td>{new Date(run.start_time).toLocaleDateString()} – {new Date(run.end_time).toLocaleDateString()}</td><td className="number">${Number(run.final_equity).toLocaleString(undefined, { maximumFractionDigits: 2 })}</td><td className="number">{(Number(run.metrics.total_return ?? 0) * 100).toFixed(2)}%</td><td><span className="health"><i />{run.status}</span></td></tr>)}</tbody></table></div>}
+  return <section>
+    <div className="page-heading">
+      <div><h1>Backtests</h1><p>Compare hypothetical runs and open their strategy, market data, and execution assumptions.</p></div>
+      <Link className="button primary" to="/strategies">New backtest</Link>
+    </div>
+    {query.isLoading ? <LoadingState label="Loading backtest history" />
+      : query.error ? <ErrorState error={query.error} retry={() => { void query.refetch(); }} />
+      : !query.data?.items.length ? <EmptyState title="No backtests yet" detail="Open Strategy Lab to run a simulation." />
+      : <ReportTable label="Backtest history">
+        <thead><tr>
+          <th scope="col">Strategy</th><th scope="col">Universe</th><th scope="col">Period (UTC)</th>
+          <th scope="col" className="number">Final equity (USD)</th><th scope="col" className="number">Return</th><th scope="col">Status</th>
+        </tr></thead>
+        <tbody>{query.data.items.map(run => <tr key={run.id}>
+          <th scope="row" className="data-row-heading">
+            <Link className="symbol" to={`/backtests/${run.id}`}>{run.strategy_name}</Link>
+            <small><time dateTime={run.created_at}>{marketTime(run.created_at)} UTC</time></small>
+          </th>
+          <td>{run.asset_symbols.join(", ")}</td>
+          <td>{run.start_time.slice(0, 10)} to {run.end_time.slice(0, 10)}</td>
+          <td className="number">{marketPrice(run.final_equity, "USD")}</td>
+          <td className="number">{metricText(run.metrics.total_return, true)}</td>
+          <td><span className="tag">{run.status}</span></td>
+        </tr>)}</tbody>
+      </ReportTable>}
   </section>;
 }

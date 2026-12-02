@@ -83,7 +83,7 @@ describe("Sprint 2 research workflows", () => {
   });
 
   it("displays backtest metrics, benchmark, drawdown, and provenance", async () => {
-    mocked.backtest.mockResolvedValue({ id: "run-1", strategy_version_id: "version-1", strategy_name: "Buy and Hold", strategy_type: "buy_and_hold", status: "completed", asset_symbols: ["AAPL"], benchmark_symbol: "SPY", start_time: "2025-01-02T21:00:00Z", end_time: "2025-06-18T21:00:00Z", initial_cash: "100000", final_equity: "105000", cash_balance: "1000", metrics: { total_return: 0.05, annualized_return: 0.1, maximum_drawdown: -0.02, sharpe_ratio: 1.2, benchmark_return: 0.03 }, strategy_configuration: {}, risk_configuration: {}, execution_assumptions: { execution_delay: 1 }, data_source_identifiers: ["source-1"], application_version: "0.2.0", is_hypothetical: true, created_at: "2026-01-01T00:00:00Z" });
+    mocked.backtest.mockResolvedValue({ id: "run-1", strategy_version_id: "version-1", strategy_name: "Buy and Hold", strategy_type: "buy_and_hold", status: "completed", asset_symbols: ["AAPL"], benchmark_symbol: "SPY", start_time: "2025-01-02T21:00:00Z", end_time: "2025-06-18T21:00:00Z", initial_cash: "100000", final_equity: "105000", cash_balance: "1000", metrics: { total_return: 0.05, annualized_return: 0.1, maximum_drawdown: -0.02, sharpe_ratio: 1.2, benchmark_return: 0.03 }, strategy_configuration: {}, risk_configuration: {}, execution_assumptions: { execution_delay: 1 }, data_source_identifiers: ["source-1"], application_version: "0.2.0", is_hypothetical: true, data_classification: "synthetic", created_at: "2026-01-01T00:00:00Z" });
     mocked.backtestTrades.mockResolvedValue([]);
     mocked.backtestEquity.mockResolvedValue([{ event_time: "2025-01-02T21:00:00Z", equity: "105000", benchmark_value: "103000", cash: "1000", exposure: "0.99", drawdown: "-0.02", cumulative_fees: "1" }]);
     renderPage(<BacktestDetail />, "/backtests/run-1", "/backtests/:id");
@@ -91,6 +91,8 @@ describe("Sprint 2 research workflows", () => {
     expect(screen.getByRole("img", { name: "Benchmark curve" })).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Drawdown chart" })).toBeInTheDocument();
     expect(screen.getByText(/Hypothetical results · synthetic data/)).toBeInTheDocument();
+    await userEvent.click(screen.getByText("Chart data"));
+    expect(await screen.findByRole("table", { name: "Backtest chart observations" })).toBeInTheDocument();
   });
 
   it("creates a paper portfolio", async () => {

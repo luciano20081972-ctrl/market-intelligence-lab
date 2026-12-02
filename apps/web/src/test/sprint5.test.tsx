@@ -61,7 +61,8 @@ describe("Sprint 5 secure multi-user workflows", () => {
 
   it("hides member management from viewers", async () => {
     renderPage(<WorkspaceSettings />);
-    expect(await screen.findByText("viewer@example.test — viewer")).toBeInTheDocument();
+    const member = await screen.findByRole("row", { name: "viewer@example.test viewer" });
+    expect(member).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Invite member" })).not.toBeInTheDocument();
     expect(screen.getByText(/requires administrator permission/)).toBeInTheDocument();
   });

@@ -13,3 +13,10 @@ export function marketTime(value: string) {
 export function statusText(value: string) {
   return value.replaceAll("_", " ").toLowerCase();
 }
+
+export function metricText(value: string | number | null | undefined, percent = false) {
+  if (value == null || (typeof value === "string" && value.trim() === "")) return "Unavailable";
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) return "Unavailable";
+  return percent ? `${(numeric * 100).toFixed(2)}%` : numeric.toFixed(2);
+}
