@@ -6,3 +6,4 @@ allowBuilds:
 overrides:
   nanoid: 3.3.18
   source-map-js: 1.2.2
+  "jsdom@26.1.0>ws": 8.23.0
