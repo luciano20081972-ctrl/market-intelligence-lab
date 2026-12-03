@@ -1,3 +1,4 @@
+import { writeFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 
 const grant = "disposable-stage-admin-grant";
@@ -104,9 +105,9 @@ test("scans the owner controls with axe when the local QA tool is supplied", asy
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
     const result = await scan();
-    await info.attach(`axe-owner-${colorScheme}.json`, {
-      body: JSON.stringify(result, null, 2), contentType: "application/json",
-    });
+    const report = info.outputPath(`axe-owner-${colorScheme}.json`);
+    await writeFile(report, JSON.stringify(result, null, 2));
+    await info.attach(`axe-owner-${colorScheme}.json`, { path: report, contentType: "application/json" });
     expect(result.violations).toEqual([]);
   }
 });

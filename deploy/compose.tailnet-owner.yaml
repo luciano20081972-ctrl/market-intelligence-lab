@@ -16,7 +16,7 @@ services:
     network_mode: none
     networks: !reset []
     entrypoint: ["/usr/sbin/nginx"]
-    command: ["-g", "daemon off; pid /tmp/nginx.pid;"]
+    command: ["-g", "daemon off;"]
     cap_add: !reset []
     tmpfs: !override ["/var/cache/nginx:uid=10001,gid=10001,mode=0700", "/tmp:uid=10001,gid=10001,mode=0700"]
     volumes:
