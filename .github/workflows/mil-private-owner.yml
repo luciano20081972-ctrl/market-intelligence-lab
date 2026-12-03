@@ -73,7 +73,7 @@ jobs:
       - name: Test owner navigation, keyboard controls and contrast in both themes
         env:
           MIL_AXE_SCRIPT: ${{ runner.temp }}/mil-axe.min.js
-        run: pnpm exec playwright test --config playwright.owner.config.ts --reporter=line
+        run: pnpm exec playwright test --config playwright.owner.config.ts --reporter=line,github
       - uses: actions/upload-artifact@v4
         if: always()
         with:
