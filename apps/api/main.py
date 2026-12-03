@@ -11,6 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import Engine, select, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.responses import JSONResponse, Response
 
@@ -37,12 +38,13 @@ from apps.api.routers import (
     sec_intelligence,
     strategies,
     system,
+    tailnet_owner,
     upstream,
     watchlists,
     world_data,
 )
 from apps.api.schemas import HealthResponse
-from packages.auth import AuthError, native
+from packages.auth import AuthError, AuthPrincipal, native, tailnet
 from packages.core.config import Settings, get_settings
 from packages.database.models import MaintenanceState
 from packages.database.session import create_database_engine, make_session_factory
@@ -65,6 +67,8 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
     app.state.engine = app_engine
     app.state.session_factory = make_session_factory(app_engine)
     app.state.sentry_enabled = configure_sentry(app_settings)
+    if app_settings.auth_mode == tailnet.OWNER_MODE:
+        app.state.tailnet_admin = tailnet.AdminGrant()
     install_workspace_guards()
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=app_settings.trusted_hosts)
     app.add_middleware(
@@ -175,6 +179,71 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
         response.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
         return response
 
+    @app.middleware("http")
+    async def tailnet_boundary(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        if app_settings.auth_mode != tailnet.OWNER_MODE:
+            return await call_next(request)
+        # With Uvicorn proxy headers disabled, only Unix sockets have no peer tuple.
+        # The Unix-socket directory permissions restrict which processes can send headers.
+        if request.client is not None or request.scope.get("server") != (tailnet.API_SOCKET, None):
+            return JSONResponse(status_code=403, content={"detail": "Private ingress required"})
+        if (
+            request.url.path == "/health/ready"
+            and request.method == "GET"
+            and request.headers.get("host") == "mil-internal"
+        ):
+            return await call_next(request)
+        identities = request.headers.getlist(tailnet.IDENTITY_HEADER)
+        owner_login = app_settings.tailnet_owner_login
+        if (
+            owner_login is None
+            or len(identities) != 1
+            or not identities[0].isascii()
+            or identities[0].lower() != owner_login.lower()
+            or tailnet.FUNNEL_HEADER in request.headers
+        ):
+            return JSONResponse(
+                status_code=401, content={"detail": "Authorized tailnet owner required"}
+            )
+        if "authorization" in request.headers or "cookie" in request.headers:
+            return JSONResponse(status_code=400, content={"detail": "Unsupported credentials"})
+        origins = request.headers.getlist("origin")
+        if (
+            request.method not in {"GET", "HEAD", "OPTIONS"}
+            and origins != app_settings.auth_allowed_origins
+        ):
+            return JSONResponse(status_code=403, content={"detail": "Approved origin required"})
+
+        def resolve_owner() -> AuthPrincipal | None:
+            with app.state.session_factory() as session:
+                profile = tailnet.owner_profile(session, app_settings)
+                if profile is None:
+                    return None
+                return AuthPrincipal(
+                    profile.id,
+                    profile.auth_subject,
+                    profile.email,
+                    profile.email_verified,
+                    None,
+                    "tailscale",
+                )
+
+        try:
+            principal = await run_in_threadpool(resolve_owner)
+            if principal is None:
+                return JSONResponse(
+                    status_code=401, content={"detail": "Owner account unavailable"}
+                )
+            request.state.tailnet_principal = principal
+            response = await call_next(request)
+        except SQLAlchemyError:
+            logger.warning("Database unavailable during tailnet owner request")
+            return JSONResponse(status_code=503, content={"detail": "Service unavailable"})
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
     @app.get("/health", response_model=HealthResponse, tags=["system"])
     def health(session: Session = Depends(get_db)) -> HealthResponse:
         try:
@@ -195,6 +264,11 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
             session.execute(text("SELECT 1"))
             if app_settings.auth_mode == "native" and not native.ready(session):
                 raise HTTPException(503, "Authentication not ready")
+            if (
+                app_settings.auth_mode == tailnet.OWNER_MODE
+                and tailnet.owner_profile(session, app_settings) is None
+            ):
+                raise HTTPException(503, "Owner account is unavailable")
         except SQLAlchemyError as exc:
             raise HTTPException(
                 status_code=503,
@@ -263,6 +337,8 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
         return {"name": app_settings.app_name, "docs": str(request.url_for("swagger_ui_html"))}
 
     protected = [Depends(get_workspace_context)]
+    if app_settings.auth_mode == tailnet.OWNER_MODE:
+        app.include_router(tailnet_owner.router)
     app.include_router(identity.router, prefix="/api/v1")
     app.include_router(native_auth.router, prefix="/api/v1")
     app.include_router(system.router, prefix="/api/v1", dependencies=protected)

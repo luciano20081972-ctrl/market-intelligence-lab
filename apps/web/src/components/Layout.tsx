@@ -142,7 +142,8 @@ export function Layout() {
   ));
   const [advancedOpen, setAdvancedOpen] = useState(advancedActive);
   const [toolSearch, setToolSearch] = useState("");
-  const [logoutError, setLogoutError] = useState("");
+  const [sessionError, setSessionError] = useState("");
+  const [adminPending, setAdminPending] = useState(false);
   const summary = useRef<HTMLElement>(null);
   const search = toolSearch.trim().toLowerCase();
   const filtered = advancedSections.map(section => ({
@@ -154,9 +155,17 @@ export function Layout() {
   useEffect(() => setToolSearch(""), [location.pathname]);
 
   async function signOut() {
-    setLogoutError("");
+    setSessionError("");
     try { await auth.signOut(); }
-    catch { setLogoutError("Sign-out could not be confirmed. Please retry."); }
+    catch { setSessionError("Sign-out could not be confirmed. Please retry."); }
+  }
+
+  async function toggleAdmin() {
+    setSessionError("");
+    setAdminPending(true);
+    try { await auth.toggleAdminMode(); }
+    catch { setSessionError("Administrator mode could not be updated. Please retry."); }
+    finally { setAdminPending(false); }
   }
 
   return <div className="app-shell">
@@ -207,12 +216,17 @@ export function Layout() {
           <select aria-label="Workspace" value={auth.workspace?.id ?? ""} onChange={event => auth.switchWorkspace(event.target.value)}>
             {auth.workspaces.map(workspace => <option key={workspace.id} value={workspace.id}>{workspace.name}</option>)}
           </select>
-          <button onClick={() => void signOut()}>Sign out</button>
+          {auth.user?.provider === "tailscale" ? <button type="button" aria-pressed={auth.adminMode}
+            aria-disabled={adminPending} onClick={() => { if (!adminPending) void toggleAdmin(); }}>
+            Administrator mode
+          </button> : <button onClick={() => void signOut()}>Sign out</button>}
         </div>
       </header>
-      {logoutError && <p className="shell-error" role="alert">{logoutError}</p>}
-      <DemoWarning />
-      <main id="main-content" tabIndex={-1}><Outlet /></main>
+      <main id="main-content" tabIndex={-1}>
+        {sessionError && <p className="shell-error" role="alert">{sessionError}</p>}
+        <DemoWarning />
+        <Outlet />
+      </main>
     </div>
   </div>;
 }

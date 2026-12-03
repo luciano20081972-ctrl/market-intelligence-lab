@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Route, Routes } from "react-router";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 import { Layout } from "./components/Layout";
 import { AssetDetail } from "./pages/AssetDetail";
 import { AssetExplorer } from "./pages/AssetExplorer";
@@ -25,7 +25,7 @@ import { SimulatedOrderTicket } from "./pages/SimulatedOrderTicket";
 import { StrategyLab } from "./pages/StrategyLab";
 import { SystemStatus } from "./pages/SystemStatus";
 import { Watchlists } from "./pages/Watchlists";
-import { AuthProvider, ProtectedRoute } from "./auth";
+import { AuthProvider, ProtectedRoute, tailnetOwnerMode } from "./auth";
 import { queryClient } from "./queryClient";
 import { SignIn } from "./pages/SignIn";
 import { PasswordReset } from "./pages/PasswordReset";
@@ -107,8 +107,8 @@ export { queryClient };
 
 export function App() {
   return <QueryClientProvider client={queryClient}><BrowserRouter><AuthProvider><Routes>
-    <Route path="sign-in" element={<SignIn />} />
-    <Route path="reset-password" element={<PasswordReset />} />
+    <Route path="sign-in" element={tailnetOwnerMode ? <Navigate to="/" replace /> : <SignIn />} />
+    <Route path="reset-password" element={tailnetOwnerMode ? <Navigate to="/" replace /> : <PasswordReset />} />
     <Route element={<ProtectedRoute />}><Route element={<Layout />}>
       <Route index element={<Overview />} />
       <Route path="explore" element={<AssetExplorer />} />

@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from packages.auth import AuthError, AuthPrincipal, authenticate_request, native
+from packages.auth import AuthError, AuthPrincipal, authenticate_request, native, tailnet
 from packages.auth.bootstrap import ensure_legacy_workspace
 from packages.database.models import ImportJob, UserProfile, WorkspaceMembership
 from packages.security import WorkspaceContext
@@ -32,6 +32,17 @@ def get_import_job(session: Session, job_id: UUID) -> ImportJob:
 
 
 def get_principal(request: Request, session: Session = Depends(get_db)) -> AuthPrincipal:
+    if request.app.state.settings.auth_mode == tailnet.OWNER_MODE:
+        owner: AuthPrincipal | None = getattr(request.state, "tailnet_principal", None)
+        if owner is None:
+            raise HTTPException(401, "Owner account is unavailable")
+        grants = request.headers.getlist(tailnet.ADMIN_HEADER)
+        session.info["tailnet_admin"] = len(grants) == 1 and request.app.state.tailnet_admin.active(
+            grants[0]
+        )
+        session.info["actor_user_id"] = owner.user_id
+        session.info["correlation_id"] = getattr(request.state, "correlation_id", None)
+        return owner
     if request.app.state.settings.auth_mode == "native":
         try:
             principal = native.authenticate(
@@ -105,7 +116,7 @@ def get_workspace_context(
     context = WorkspaceContext(
         workspace_id=membership.workspace_id,
         user_id=principal.user_id,
-        role=membership.role,
+        role=tailnet.workspace_role(session, membership.role),
     )
     session.info["workspace_id"] = context.workspace_id
     session.info["workspace_role"] = context.role

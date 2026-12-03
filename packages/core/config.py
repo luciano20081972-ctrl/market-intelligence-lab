@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import re
 import tempfile
 from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlsplit
+from uuid import UUID
 
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -44,6 +46,8 @@ class Settings(BaseSettings):
     json_logs: bool = False
     expensive_request_limit_per_minute: int = Field(default=10, ge=1, le=1000)
     auth_mode: str = "disabled"
+    tailnet_owner_login: str | None = Field(default=None, repr=False)
+    tailnet_owner_user_id: UUID | None = None
     auth_allowed_origins: list[str] = ["http://127.0.0.1:5173", "http://localhost:5173"]
     auth_idle_seconds: int = Field(default=1800, ge=300, le=3600)
     auth_absolute_seconds: int = Field(default=28800, ge=1800, le=86400)
@@ -105,8 +109,8 @@ class Settings(BaseSettings):
     @classmethod
     def validate_auth_mode(cls, value: str) -> str:
         normalized = value.strip().lower()
-        if normalized not in {"disabled", "supabase", "native"}:
-            raise ValueError("MIL_AUTH_MODE must be disabled, supabase or native")
+        if normalized not in {"disabled", "supabase", "native", "tailnet-owner"}:
+            raise ValueError("MIL_AUTH_MODE must be disabled, supabase, native or tailnet-owner")
         return normalized
 
     @model_validator(mode="after")
@@ -118,7 +122,29 @@ class Settings(BaseSettings):
             raise ValueError("Disabled authentication is restricted to development/test")
         if self.auth_idle_seconds > self.auth_absolute_seconds:
             raise ValueError("Idle expiration must not exceed absolute expiration")
-        if self.auth_mode == "native":
+        if self.auth_mode == "tailnet-owner":
+            login = self.tailnet_owner_login
+            if (
+                login is None
+                or not re.fullmatch(r"[A-Za-z0-9_.+%-]+@[A-Za-z0-9.-]+", login)
+                or len(login) > 254
+                or self.tailnet_owner_user_id is None
+            ):
+                raise ValueError("Tailnet owner mode requires one owner login and existing user ID")
+            if self.seed_demo_data:
+                raise ValueError("Tailnet owner mode requires demo seeding to be disabled")
+            if len(self.auth_allowed_origins) != 1:
+                raise ValueError("Tailnet owner mode requires one approved HTTPS origin")
+            parsed_owner = urlsplit(self.auth_allowed_origins[0])
+            if (
+                parsed_owner.scheme != "https"
+                or not parsed_owner.hostname
+                or not parsed_owner.hostname.endswith(".ts.net")
+                or parsed_owner.hostname not in self.trusted_hosts
+                or "mil-internal" not in self.trusted_hosts
+            ):
+                raise ValueError("Tailnet owner origin must be an approved Tailscale Serve host")
+        if self.auth_mode in {"native", "tailnet-owner"}:
             if not self.auth_allowed_origins:
                 raise ValueError("Native authentication requires exact allowed origins")
             for origin in self.auth_allowed_origins:
@@ -138,7 +164,9 @@ class Settings(BaseSettings):
                     parsed.scheme != "https"
                 ):
                     raise ValueError("Native production authentication requires HTTPS origins")
-            if production and not set(self.cors_origins).issubset(self.auth_allowed_origins):
+            if (production or self.auth_mode == "tailnet-owner") and not set(
+                self.cors_origins
+            ).issubset(self.auth_allowed_origins):
                 raise ValueError("Production CORS must be restricted to authentication origins")
         if production and any(origin == "*" for origin in self.cors_origins):
             raise ValueError("Wildcard CORS is forbidden in production")

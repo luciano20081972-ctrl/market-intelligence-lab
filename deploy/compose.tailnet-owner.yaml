@@ -1,0 +1,26 @@
+# Apply after compose.production.yaml with Docker Compose 2.24.4 or newer.
+# All web requests enter through the protected Unix socket from Tailscale Serve.
+services:
+  api:
+    networks: !override [infra_backend]
+    volumes:
+      - ${MIL_OWNER_API_SOCKET_DIR:?private API socket directory required}:/run/mil-api
+    healthcheck:
+      test: ["CMD", "python", "-m", "scripts.tailnet_owner_health"]
+  web:
+    build:
+      target: tailnet-owner
+      args:
+        VITE_AUTH_MODE: tailnet-owner
+    user: "10001:10001"
+    network_mode: none
+    networks: !reset []
+    entrypoint: ["/usr/sbin/nginx"]
+    command: ["-g", "daemon off; pid /tmp/nginx.pid;"]
+    cap_add: !reset []
+    tmpfs: !override ["/var/cache/nginx:uid=10001,gid=10001,mode=0700", "/tmp:uid=10001,gid=10001,mode=0700"]
+    volumes:
+      - ${MIL_OWNER_API_SOCKET_DIR:?private API socket directory required}:/run/mil-api:ro
+      - ${MIL_OWNER_EDGE_SOCKET_DIR:?private edge socket directory required}:/run/mil-edge
+    healthcheck:
+      test: ["CMD-SHELL", "test -S /run/mil-edge/web.sock && wget --quiet --tries=1 --spider http://127.0.0.1:8080/ready"]
