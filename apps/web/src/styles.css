@@ -361,6 +361,13 @@ button:focus-visible, a:focus-visible, summary:focus-visible {
 .topbar .workspace-controls { flex-wrap: wrap; gap: .5rem; }
 .workspace-controls select { width: auto; max-width: 100%; min-width: 0; }
 .workspace-controls button { flex: none; }
+.workspace-controls .owner-admin-toggle {
+  max-inline-size: 100%; min-inline-size: 0; white-space: normal; overflow-wrap: anywhere;
+}
+.owner-admin-toggle small { font-size: .83em; margin-inline-start: .25em; }
+.owner-admin-toggle[aria-pressed="true"] {
+  background: var(--accent-bg); border-color: var(--accent); color: var(--accent);
+}
 .demo-warning, .shell-error {
   margin: 1rem var(--gutter) 0;
   border: 1px solid var(--warning-border); border-radius: 4px;
@@ -446,7 +453,8 @@ td small, th small { display: block; color: var(--muted); font-weight: 400; marg
   .topbar { min-height: 0; }
 }
 @media (max-width: 600px) {
-  .topbar .workspace-controls { flex: 1 1 100%; min-width: 0; }
+  .topbar .workspace-controls { flex: 1 1 100%; min-width: 0; max-inline-size: 100%; }
+  .topbar .route-context, .page-heading > div { min-inline-size: 0; overflow-wrap: anywhere; }
   .workspace-controls .workspace-mode { flex: 1 0 100%; }
   .workspace-controls select { flex: 1 1 8rem; }
   .coverage-metrics, .funnel-results .coverage-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }

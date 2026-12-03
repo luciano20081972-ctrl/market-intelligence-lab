@@ -68,6 +68,12 @@ if [[ "$expected" == f01800000001 ]]; then
   fi
 fi
 
+printf '\nMemory available for the isolated recovery rehearsal\n'
+awk '$1 == "MemAvailable:" { print $1, $2, $3 }' /proc/meminfo
+if [[ ! -r /proc/swaps || "$(wc -l < /proc/swaps)" -ne 1 ]]; then
+  incomplete 'The deployment rehearsal requires a host with swap disabled during the approved window'
+fi
+
 printf '\nDocker and MIL mount capacity in bytes\n'
 raw_path=$(docker_host inspect --type container --format '{{range .Mounts}}{{if eq .Destination "/app/data/raw"}}{{.Source}}{{end}}{{end}}' mil-api 2>/dev/null || true)
 backup_path=$(docker_host inspect --type container --format '{{range .Mounts}}{{if eq .Destination "/app/data/backups"}}{{.Source}}{{end}}{{end}}' mil-api 2>/dev/null || true)

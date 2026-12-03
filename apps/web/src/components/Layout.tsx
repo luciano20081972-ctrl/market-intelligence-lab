@@ -216,9 +216,10 @@ export function Layout() {
           <select aria-label="Workspace" value={auth.workspace?.id ?? ""} onChange={event => auth.switchWorkspace(event.target.value)}>
             {auth.workspaces.map(workspace => <option key={workspace.id} value={workspace.id}>{workspace.name}</option>)}
           </select>
-          {auth.user?.provider === "tailscale" ? <button type="button" aria-pressed={auth.adminMode}
+          {auth.user?.provider === "tailscale" ? <button type="button" className="owner-admin-toggle"
+            aria-pressed={auth.adminMode}
             aria-disabled={adminPending} onClick={() => { if (!adminPending) void toggleAdmin(); }}>
-            Administrator mode
+            Administrator mode <small aria-hidden="true">{auth.adminMode ? "On" : "Off"}</small>
           </button> : <button onClick={() => void signOut()}>Sign out</button>}
         </div>
       </header>

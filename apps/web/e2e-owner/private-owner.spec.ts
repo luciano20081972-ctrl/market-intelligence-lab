@@ -4,7 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 const grant = "disposable-stage-admin-grant";
 const workspace = {
   id: "fixture-workspace",
-  name: "Synthetic workspace",
+  name: "Synthetic research workspace with a long display name",
   slug: "fixture",
   created_at: "2026-01-01T00:00:00Z",
   updated_at: "2026-01-01T00:00:00Z",
@@ -42,6 +42,18 @@ async function fixture(page: Page, authorized: boolean) {
   });
 }
 
+async function expectReflow(page: Page, viewport: number) {
+  const size = await page.evaluate(() => {
+    const { clientWidth, scrollWidth } = document.documentElement;
+    const overflow = Array.from(document.querySelectorAll<HTMLElement>(
+      ".topbar, .workspace-controls, .owner-admin-toggle, .page-heading",
+    )).map((element) => [element.className, element.getBoundingClientRect().right]);
+    return { clientWidth, scrollWidth, overflow };
+  });
+  expect(size.clientWidth).toBeLessThanOrEqual(viewport);
+  expect(size.scrollWidth, JSON.stringify(size)).toBe(size.clientWidth);
+}
+
 test("recognizes the owner on a deep link and toggles admin mode by keyboard", async ({ page }) => {
   await fixture(page, true);
   await page.setViewportSize({ width: 320, height: 800 });
@@ -50,13 +62,15 @@ test("recognizes the owner on a deep link and toggles admin mode by keyboard", a
   await expect(page.getByRole("heading", { name: "Research Candidates" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Sign out" })).toHaveCount(0);
   await expect(page.locator("input[type=password]")).toHaveCount(0);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await expectReflow(page, 320);
 
   const admin = page.getByRole("button", { name: "Administrator mode" });
   await expect(admin).toHaveAttribute("aria-pressed", "false");
+  await expect(admin).toHaveText("Administrator mode Off");
   await admin.focus();
   await page.keyboard.press("Space");
   await expect(admin).toHaveAttribute("aria-pressed", "true");
+  await expect(admin).toHaveText("Administrator mode On");
   await expect(page.getByText("Simulation only · owner")).toBeVisible();
   await expect(admin).toBeFocused();
   await page.keyboard.press("Enter");
@@ -73,7 +87,7 @@ test("recognizes the owner on a deep link and toggles admin mode by keyboard", a
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
   await expect(admin).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await expectReflow(page, 390);
 });
 
 test("denied owner sees a recoverable message without password fields or protected content", async ({ page }) => {
