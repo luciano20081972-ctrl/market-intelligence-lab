@@ -29,8 +29,8 @@ open_backup_key
 chmod 0777 "$stage/raw" "$stage/backups"
 printf 'postgresql+psycopg://fixture@database:5432/mil_stage\n' > "$stage/database.url"
 chmod 0444 "$stage/database.url"
-cp "$root/ops/stage-check.py" "$stage/stage-check.py"
-chmod 0444 "$stage/stage-check.py"
+cp "$root/ops/"{stage-check.py,stage-edge.py} "$stage/"
+chmod 0444 "$stage/"{stage-check.py,stage-edge.py}
 cat > "$stage/compose.env" <<CONF
 MIL_IMAGE_TAG=$release_tag
 MIL_ENV_FILE=$stage/application.env
@@ -141,7 +141,7 @@ cmp -s "$stage/recovery/preserved.tsv" "$stage/recovery/after.tsv" || fail 'Disp
 compose up -d --no-build --pull never --wait --wait-timeout 180 "${roles[@]}"
 docker_local run --pull never --rm --network none --user 10001:10001 \
   --mount "type=bind,src=$stage/edge,dst=/run/mil-edge,readonly" \
-  --mount "type=bind,src=$root/ops/stage-edge.py,dst=/stage-edge.py,readonly" \
+  --mount "type=bind,src=$stage/stage-edge.py,dst=/stage-edge.py,readonly" \
   --entrypoint python "$api_id" /stage-edge.py "$release_commit"
 compose exec -T api python -c 'import socket; s=socket.socket(); s.settimeout(1); assert s.connect_ex(("127.0.0.1", 8000)) != 0'
 compose exec -T api sh -ec 'export MIL_DATABASE_URL="$(cat /run/secrets/mil_database_url)"; python /release/stage-check.py verify'

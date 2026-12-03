@@ -12,7 +12,7 @@ git merge-base --is-ancestor "$base" "$commit"
 mkdir -- "$destination"
 destination=$(realpath "$destination")
 mkdir "$destination"/{images,source,evidence}
-git archive "$commit" | tar -x -C "$destination/source"
+git archive "$commit" | tar --extract --same-permissions --no-same-owner --directory "$destination/source"
 cp "$destination/source/deploy/private-owner/"{Invoke-MILRelease.ps1,Invoke-MILPreflight.ps1,START-HERE.md} "$destination/"
 cp -R "$destination/source/deploy/private-owner/ops" "$destination/"
 docker_local() {

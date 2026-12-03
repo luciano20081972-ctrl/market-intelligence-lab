@@ -14,8 +14,8 @@ COPY --from=build /app/dist /usr/share/nginx/html
 EXPOSE 80
 
 FROM frontend AS tailnet-owner
-COPY nginx.tailnet-main.conf /etc/nginx/nginx.conf
+COPY --chmod=644 nginx.tailnet-main.conf /etc/nginx/nginx.conf
 COPY --chmod=755 nginx-tailnet-start.sh /usr/local/bin/mil-owner-web
-COPY nginx.tailnet-owner.conf /etc/nginx/conf.d/default.conf
+COPY --chmod=644 nginx.tailnet-owner.conf /etc/nginx/conf.d/default.conf
 
 FROM frontend AS standard
