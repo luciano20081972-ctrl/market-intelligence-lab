@@ -95,13 +95,18 @@ native_edge_health() {
   [[ "$status" == 401 ]] || fail 'Native anonymous access check did not return 401'
 }
 owner_edge_health() {
-  local role id
+  local role id status
   for role in "${roles[@]}"; do
     id=$(candidate ps -q "$role")
     [[ "$(docker_local inspect --format '{{.State.Health.Status}}' "$id")" == healthy ]] ||
       fail "Candidate service $role is unhealthy"
   done
   candidate exec -T api python -m scripts.tailnet_owner_health
+  verify_private_serve
+  status=$(curl -sS --noproxy '*' --max-time 8 --unix-socket "$edge_socket_dir/web.sock" \
+    --output /dev/null --write-out '%{http_code}' --header "Host: ${origin#https://}" \
+    http://localhost/api/v1/auth/me)
+  [[ "$status" == 401 ]] || fail 'Private ingress did not reject an anonymous API request'
 }
 check_owner_layout() {
   local dir parent
@@ -131,7 +136,8 @@ verify_private_serve() {
   tailscale serve status --json |
     jq -e --arg key "$hostport" --arg target "unix:$edge_socket_dir/web.sock" '
       (.AllowFunnel[$key] != true) and .Web[$key].Handlers["/"].Proxy==$target and
-      (.Web[$key].Handlers|keys==["/"])
+      (.Web[$key].Handlers|keys==["/"]) and
+      ([.Web|to_entries[]|select(any(.value.Handlers[]; .Proxy==$target))|.key] == [$key])
     ' >/dev/null || fail 'The approved endpoint must use only private Tailscale Serve and the protected web socket'
 }
 # Both live commands below require the local, protected key and a separate owner receipt.

@@ -15,8 +15,8 @@ services:
     user: "10001:10001"
     network_mode: none
     networks: !reset []
-    entrypoint: ["/usr/sbin/nginx"]
-    command: ["-g", "daemon off;"]
+    entrypoint: ["/usr/local/bin/mil-owner-web"]
+    command: []
     cap_add: !reset []
     tmpfs: !override ["/var/cache/nginx:uid=10001,gid=10001,mode=0700", "/tmp:uid=10001,gid=10001,mode=0700"]
     volumes:

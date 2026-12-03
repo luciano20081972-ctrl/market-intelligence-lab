@@ -50,7 +50,8 @@ if [[ "$owner_origin" != '-' ]]; then
   if ! command -v tailscale >/dev/null || ! command -v jq >/dev/null ||
      ! tailscale serve status --json | jq -e --arg hp "$hostport" --arg target "unix:$edge_socket" '
        .AllowFunnel[$hp] != true and .Web[$hp].Handlers["/"].Proxy==$target and
-       (.Web[$hp].Handlers|keys==["/"])' >/dev/null; then
+       (.Web[$hp].Handlers|keys==["/"]) and
+       ([.Web|to_entries[]|select(any(.value.Handlers[]; .Proxy==$target))|.key] == [$hp])' >/dev/null; then
     incomplete 'The owner origin does not point exclusively to the private Tailscale Serve socket'
   else
     printf 'Private Tailscale Serve configuration matches the requested socket\n'
