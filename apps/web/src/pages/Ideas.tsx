@@ -36,7 +36,7 @@ export function IdeaDetail() {
   const { id = "" } = useParams(); const client = useQueryClient();
   const query = useQuery({ queryKey: ["idea", id], queryFn: () => api.idea(id), enabled: Boolean(id) });
   const history = useQuery({ queryKey: ["idea-history", id], queryFn: () => api.ideaHistory(id), enabled: Boolean(id) });
-  const update = useMutation({ mutationFn: (payload: Record<string, unknown>) => api.updateIdea(id, payload), onSuccess: async () => { await Promise.all([client.invalidateQueries({ queryKey: ["idea", id] }), client.invalidateQueries({ queryKey: ["ideas"] })]); } });
+  const update = useMutation({ mutationFn: (payload: Record<string, unknown>) => api.updateIdea(id, payload), onSuccess: async () => { await Promise.all([client.invalidateQueries({ queryKey: ["idea", id] }), client.invalidateQueries({ queryKey: ["idea-history", id] }), client.invalidateQueries({ queryKey: ["ideas"] })]); } });
   if (query.isLoading || history.isLoading) return <LoadingState label="Loading idea" />;
   if (query.error || history.error) return <ErrorState error={(query.error || history.error)!} retry={() => { void Promise.all([query.refetch(), history.refetch()]); }} />;
   const item = query.data!; const provenance = history.data!;

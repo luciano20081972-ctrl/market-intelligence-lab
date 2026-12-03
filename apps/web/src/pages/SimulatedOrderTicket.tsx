@@ -13,7 +13,11 @@ export function SimulatedOrderTicket() {
   const ideaQuery = ideaId ? `?${new URLSearchParams({ idea_id: ideaId })}` : "";
   const idea = useQuery({ queryKey: ["idea", ideaId], queryFn: () => api.idea(ideaId!), enabled: Boolean(ideaId) });
   const history = useQuery({ queryKey: ["idea-history", ideaId], queryFn: () => api.ideaHistory(ideaId!), enabled: idea.data?.decision === "TRADE" });
-  const portfolio = useQuery({ queryKey: ["paper-portfolio", id], queryFn: () => api.paperPortfolio(id) });
+  const portfolio = useQuery({
+    queryKey: ["paper-portfolio", id],
+    queryFn: () => api.paperPortfolio(id),
+    enabled: Boolean(ideaId),
+  });
   const [selectedSymbol, setSymbol] = useState("");
   const symbol = ideaId ? idea.data?.asset_symbol ?? "" : selectedSymbol;
   const decision = history.data?.decisions[0];
@@ -75,7 +79,7 @@ export function SimulatedOrderTicket() {
     {reviewed && <section className="panel">
       <h2>Review simulated order</h2>
       <dl className="detail-list">
-        <div><dt>Portfolio</dt><dd>{portfolio.data?.name}</dd></div>
+        {portfolio.data && <div><dt>Portfolio</dt><dd>{portfolio.data.name}</dd></div>}
         <div><dt>Security</dt><dd>{order.symbol}</dd></div>
         <div><dt>Order</dt><dd>{order.side} · {order.order_type.replaceAll("_", " ")} · {order.quantity}</dd></div>
         {order.limit_price && <div><dt>Limit price</dt><dd>{order.limit_price}</dd></div>}

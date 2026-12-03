@@ -15,6 +15,7 @@ test("a recovered idea keeps its decision and links through the workbench", asyn
   await page.getByRole("combobox", { name: "Decision", exact: true }).selectOption("TRADE");
   await page.getByRole("button", { name: "Save decision record" }).click();
   await expect(page.getByRole("heading", { name: "Decision recorded: TRADE" })).toBeVisible();
+  await expect(page.getByText(/TRADE ·/).first()).toBeVisible();
   await page.getByRole("link", { name: "Test this idea" }).click();
   await expect(page.getByRole("heading", { name: "Strategy Lab" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Reconciled synthetic idea" })).toBeVisible();
