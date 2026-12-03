@@ -4,9 +4,8 @@ import argparse
 import json
 from pathlib import Path
 
-from packages.core.config import get_settings
+from packages.core.config import EXPECTED_SCHEMA_REVISION, get_settings
 from packages.database.phase5_reconciliation import (
-    RECONCILIATION_REVISION,
     inspect_phase5_reconciliation,
 )
 from packages.database.session import create_database_engine
@@ -14,7 +13,7 @@ from packages.database.session import create_database_engine
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Read-only Phase-5 to v0.14.1 database compatibility check"
+        description="Read-only release compatibility and Phase-5 preservation check"
     )
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--require-head", action="store_true")
@@ -38,7 +37,7 @@ def main() -> int:
             "model_schema_compatibility": False,
             "preservation_checks": {"error_class": type(exc).__name__},
             "migration_path_available": False,
-            "target_revision": RECONCILIATION_REVISION,
+            "target_revision": EXPECTED_SCHEMA_REVISION,
         }
     if args.require_head and report["state"] != "RECONCILED":
         report["status"] = "FAIL"

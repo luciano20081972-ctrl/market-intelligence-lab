@@ -5,6 +5,7 @@ on:
     paths:
       - "apps/web/src/auth.tsx"
       - "apps/web/e2e/research-workflow.spec.ts"
+      - "apps/web/e2e/idea-reconciliation.spec.ts"
       - ".github/workflows/mil-v016-research-e2e.yml"
   workflow_dispatch:
 
@@ -59,4 +60,4 @@ jobs:
         env:
           MIL_RAW_OBJECT_STORE_ROOT: ${{ runner.temp }}/mil-e2e-raw
           MIL_BACKUP_ROOT: ${{ runner.temp }}/mil-e2e-backup
-        run: pnpm exec playwright test e2e/research-workflow.spec.ts --reporter=line
+        run: pnpm exec playwright test e2e/research-workflow.spec.ts e2e/idea-reconciliation.spec.ts --reporter=line

@@ -1,7 +1,7 @@
 import type {
   Asset, AssetPage, Backtest, BacktestPage, BacktestTrade, DataSource, EquityPoint,
   OrderPayload, OrderPreview, PaperFill, PaperOrder, PaperPortfolio, Performance,
-  Position, PricePage, RiskRule, StrategyPage, SystemInfo, Watchlist, ProviderPage,
+  Position, PricePage, RiskRule, StrategyPage, SystemInfo, Watchlist, InvestorIdea, IdeaHistory, ProviderPage,
   ImportJob, ImportJobPage, ImportErrorPage, CorporateActionPage, TradingSessionPage,
   ImportPreview, ImportSchedule, JobEvent, Provider, ProviderStatus, QueueSummary,
   ProviderDiagnostic, ReconciliationReport, WorkerPage,
@@ -95,6 +95,11 @@ export const api = {
     request<Watchlist>(`/api/v1/watchlists/${id}/assets`, { method: "POST", body: JSON.stringify({ asset_id: assetId }) }),
   removeAsset: (id: string, symbol: string) =>
     request<Watchlist>(`/api/v1/watchlists/${id}/assets/${encodeURIComponent(symbol)}`, { method: "DELETE" }),
+  ideas: () => request<InvestorIdea[]>("/api/v1/ideas"),
+  idea: (id: string) => request<InvestorIdea>(`/api/v1/ideas/${id}`),
+  createIdea: (payload: Record<string, unknown>) => request<InvestorIdea>("/api/v1/ideas", { method: "POST", body: JSON.stringify(payload) }),
+  updateIdea: (id: string, payload: Record<string, unknown>) => request<InvestorIdea>(`/api/v1/ideas/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
+  ideaHistory: (id: string) => request<IdeaHistory>(`/api/v1/ideas/${id}/history`),
   strategies: () => request<StrategyPage>("/api/v1/strategies?page_size=100"),
   backtests: () => request<BacktestPage>("/api/v1/backtests?page_size=100"),
   backtest: (id: string) => request<Backtest>(`/api/v1/backtests/${id}`),

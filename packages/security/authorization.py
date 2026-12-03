@@ -65,7 +65,7 @@ def permission_for_request(method: str, path: str) -> str:
         return "paper.manage"
     if "/backtests" in path:
         return "backtests.run"
-    if "/watchlists" in path or "/strategies" in path:
+    if "/watchlists" in path or "/strategies" in path or "/ideas" in path:
         return "research.write"
     if "/schedules" in path or "/imports" in path:
         return "schedules.manage"

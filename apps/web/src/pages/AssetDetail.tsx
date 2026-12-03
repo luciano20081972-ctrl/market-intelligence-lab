@@ -17,12 +17,18 @@ export function AssetDetail() {
   const [showAll, setShowAll] = useState(false);
   const asset = useQuery({ queryKey: ["asset", symbol], queryFn: () => api.asset(symbol) });
   const prices = useQuery({ queryKey: ["prices", symbol], queryFn: () => api.prices(symbol) });
+  const companies = useQuery({ queryKey: ["sec-companies"], queryFn: () => api.secCompanies(), enabled: Boolean(asset.data) });
+  const matchingCompanies = companies.data?.items.filter(company => company.tickers.includes(symbol.toUpperCase())) ?? [];
+  const companyIds = matchingCompanies.map(company => company.id);
+  const filings = useQuery({ queryKey: ["sec-filings", symbol], queryFn: () => api.secFilings(), enabled: companyIds.length > 0 });
   if (asset.isLoading || prices.isLoading) return <LoadingState label={`Loading ${symbol}`} />;
   const error = asset.error || prices.error;
   if (error) return <ErrorState error={error} retry={() => { void Promise.all([asset.refetch(), prices.refetch()]); }} />;
   if (!asset.data || !prices.data) return <EmptyState title="No security found" detail="Return to the asset explorer and select a security." />;
 
   const security = asset.data;
+  const ideaLink = `/ideas?${new URLSearchParams({ asset_id: security.id, symbol: security.symbol })}`;
+  const relatedFilings = filings.data?.items.filter(filing => companyIds.includes(filing.company_id)).slice(0, 3) ?? [];
   const rows = prices.data.items.slice(0, range);
   const latest = rows[0];
   const oldest = rows.at(-1);
@@ -105,5 +111,18 @@ export function AssetDetail() {
         </div>
       </section>
     </> : <EmptyState title="No stored prices" detail="This security is in the catalog. Price and volume history is unavailable." />}
+    <section className="panel" aria-labelledby="stored-sec-heading">
+      <h2 id="stored-sec-heading">Stored SEC records</h2>
+      {companies.isLoading || filings.isLoading ? <LoadingState label="Loading stored SEC records" />
+        : companies.error || filings.error ? <ErrorState error={(companies.error || filings.error)!}
+          retry={() => { void (companies.error ? companies.refetch() : filings.refetch()); }} />
+        : relatedFilings.length ? <ul>{relatedFilings.map(filing =>
+          <li key={filing.id}><Link to={`/sec/filings/${filing.id}`}>{filing.form_type} · {marketTime(filing.accepted_at)} UTC</Link></li>)}</ul>
+        : <p>No matching filings in the stored SEC results.</p>}
+    </section>
+    <section className="panel" aria-labelledby="next-research-heading">
+      <h2 id="next-research-heading">Continue your research</h2>
+      <div className="page-links"><Link to={ideaLink}>Create idea</Link><Link to="/watchlists">Add to a watchlist</Link><Link to="/test">Test a hypothesis</Link></div>
+    </section>
   </section>;
 }

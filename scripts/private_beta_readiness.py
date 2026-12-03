@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from packages.auth.native import ready as native_ready
 from packages.core.config import EXPECTED_SCHEMA_REVISION, Settings, get_settings
-from packages.database.phase5_reconciliation import inspect_phase5_reconciliation
+from packages.database.phase5_reconciliation import inspect_release_reconciliation
 
 
 def evaluate(settings: Settings, *, root: Path | None = None) -> dict[str, object]:
@@ -35,14 +35,16 @@ def evaluate(settings: Settings, *, root: Path | None = None) -> dict[str, objec
             if settings.auth_mode == "native":
                 with Session(bind=connection) as session:
                     auth_ready = native_ready(session)
-            reconciliation = inspect_phase5_reconciliation(connection)
+            reconciliation = inspect_release_reconciliation(connection)
             provider_rows = [
                 (str(row.code), bool(row.is_enabled), str(row.health))
                 for row in connection.execute(text("SELECT code,is_enabled,health FROM providers"))
             ]
         reconciliation_state = str(reconciliation["state"])
-        if reconciliation_state == "RECONCILED":
-            check("DATABASE", True, "Database reconciled at the v0.14.1 head")
+        if settings.expected_schema_revision != EXPECTED_SCHEMA_REVISION:
+            check("DATABASE", False, "Configured schema revision does not match this release")
+        elif reconciliation_state == "RECONCILED":
+            check("DATABASE", True, f"Database reconciled at {EXPECTED_SCHEMA_REVISION}")
         elif reconciliation_state == "RECONCILIATION_REQUIRED":
             check(
                 "DATABASE",

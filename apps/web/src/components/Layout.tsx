@@ -19,10 +19,12 @@ const primarySections: NavigationSection[] = [
   { label: "Markets & research", links: [
     { to: "/watchlists", label: "Watchlists", description: "Keep the companies and funds you follow in one place" },
     { to: "/assets", label: "Market Research", description: "Explore market history and available assets" },
+    { to: "/ideas", label: "Ideas", description: "Investigate and record investment ideas" },
     { to: "/sec", label: "Company Filings & Activity", description: "Review SEC filings, ownership, and company disclosures" },
     { to: "/research/hypotheses", label: "Factor Research", description: "Test economic ideas with controlled historical experiments" },
   ] },
   { label: "Backtests", links: [
+    { to: "/test", label: "Historical Test Guide" },
     { to: "/strategies", label: "Strategy Lab", description: "Choose assumptions and prepare a historical test" },
     { to: "/backtests", label: "Backtest Results", description: "Review completed historical strategy tests" },
     { to: "/optimization", label: "Strategy Optimization", description: "Compare constrained strategy configurations" },
@@ -44,6 +46,7 @@ const primarySections: NavigationSection[] = [
 
 const advancedSections: NavigationSection[] = [
   { label: "Advanced research", links: [
+    { to: "/advanced", label: "Advanced Tools Overview" },
     { to: "/world-data", label: "Official Data Sources" },
     { to: "/world-data/manifests", label: "Data History & Provenance" },
     { to: "/world-data/macro", label: "Economic Data & Revisions" },
@@ -110,7 +113,8 @@ const detailParents: Record<string, string> = {
 
 function matchNavigation(pathname: string) {
   const path = Object.keys(detailParents).find(prefix => pathname.startsWith(prefix));
-  const target = (path && detailParents[path]) || pathname;
+  const aliases: Record<string, string> = { "/explore": "/assets", "/paper-trading": "/paper-portfolios" };
+  const target = (path && detailParents[path]) || aliases[pathname] || pathname;
   return [...primarySections, ...advancedSections].flatMap(section =>
     section.links
       .filter(link => target === link.to || (link.to !== "/" && target.startsWith(link.to + "/")))

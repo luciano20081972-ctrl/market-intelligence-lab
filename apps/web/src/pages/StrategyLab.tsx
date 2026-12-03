@@ -1,13 +1,16 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { FormEvent, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { FormEvent, useEffect, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { api } from "../api";
 import { ErrorState, LoadingState } from "../components/States";
 import { AssetSearch } from "../components/AssetSearch";
 
 export function StrategyLab() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const ideaId = searchParams.get("idea_id");
   const query = useQuery({ queryKey: ["strategies"], queryFn: api.strategies });
+  const idea = useQuery({ queryKey: ["idea", ideaId], queryFn: () => api.idea(ideaId!), enabled: Boolean(ideaId) });
   const [strategyId, setStrategyId] = useState("");
   const [symbols, setSymbols] = useState<string[]>([]);
   const [benchmark, setBenchmark] = useState("");
@@ -27,8 +30,13 @@ export function StrategyLab() {
     mutationFn: api.createBacktest,
     onSuccess: result => navigate(`/backtests/${result.id}`),
   });
-  if (query.isLoading) return <LoadingState label="Loading strategy catalog" />;
+  const ideaSymbol = idea.data?.asset_symbol;
+  useEffect(() => {
+    if (ideaSymbol) setSymbols(current => current.includes(ideaSymbol) ? current : [...current, ideaSymbol]);
+  }, [ideaSymbol]);
+  if (query.isLoading || idea.isLoading) return <LoadingState label="Loading strategy catalog" />;
   if (query.error) return <ErrorState error={query.error} />;
+  if (idea.error) return <ErrorState error={idea.error} />;
   const strategies = query.data!.items;
   const selected = strategyId || strategies[0]?.latest_version.id || "";
   function submit(event: FormEvent) {
@@ -59,10 +67,12 @@ export function StrategyLab() {
       data_source_mode: dataSourceMode,
       allow_mixed_data: false,
       adjustment_preference: adjustmentPreference,
+      ...(ideaId ? { originating_idea_id: ideaId } : {}),
     });
   }
   return <section>
     <div className="page-heading"><div><p className="eyebrow">TRANSPARENT RESEARCH</p><h1>Strategy Lab</h1><p>Inspect deterministic rules and launch reproducible, no-lookahead simulations.</p></div><Link className="button" to="/backtests">Backtest history</Link></div>
+    {idea.data ? <article className="panel"><p className="eyebrow">CONTEXT FROM IDEA</p><h2>{idea.data.title}</h2><p>{idea.data.thesis}</p><p><span className="tag">{idea.data.horizon.replaceAll("_", " ")}</span>{idea.data.asset_symbol ? <span className="tag">{idea.data.asset_symbol}</span> : null}</p>{idea.data.invalidation_condition ? <p><strong>Invalidation condition:</strong> {idea.data.invalidation_condition}</p> : null}{idea.data.hypothesis_id ? <p><Link to={`/research/hypotheses/${idea.data.hypothesis_id}`}>Open linked research hypothesis</Link></p> : <p className="muted">No research hypothesis is linked. A backtest does not create one.</p>}<p className="muted">Horizon is context only; choose every test assumption below. No strategy compatibility is inferred.</p>{!idea.data.asset_symbol ? <p className="validation-error" role="alert">This Idea has no canonical asset. Select a research asset before running a test.</p> : null}</article> : null}
     <form className="panel research-form" onSubmit={submit}>
       <div className="form-grid">
         <label><span>Strategy</span><select aria-label="Strategy" value={selected} onChange={event => { setStrategyId(event.target.value); const value = strategies.find(item => item.latest_version.id === event.target.value); setParameters(JSON.stringify(value?.latest_version.parameters ?? {}, null, 2)); }}>{strategies.map(strategy => <option key={strategy.id} value={strategy.latest_version.id}>{strategy.name} · v{strategy.latest_version.version}</option>)}</select></label>

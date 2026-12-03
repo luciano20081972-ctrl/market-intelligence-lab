@@ -169,6 +169,20 @@ jobs:
       - run: alembic history
       - run: alembic check
       - run: pytest -m postgres tests/test_phase5_reconciliation.py
+      - name: Fresh and populated v0.16 production-recovery upgrades
+        env:
+          MIL_RECOVERED_PG_TEST_DATABASE_URL: postgresql+psycopg://mil_test:mil_test@127.0.0.1:5432/mil_test
+        run: |
+          python - <<'PYCODE'
+          import os
+          from sqlalchemy import create_engine, text
+          engine = create_engine(os.environ["MIL_DATABASE_URL"], isolation_level="AUTOCOMMIT")
+          with engine.connect() as connection:
+              connection.execute(text("CREATE DATABASE mil_reconcile_fresh"))
+              connection.execute(text("CREATE DATABASE mil_reconcile_provenance"))
+          engine.dispose()
+          PYCODE
+          pytest -m postgres tests/test_investor_idea_reconciliation.py
       - name: Native authentication migration and cross-process acceptance
         env:
           MIL_NATIVE_AUTH_TEST_DATABASE_URL: postgresql+psycopg://mil_test:mil_test@127.0.0.1:5432/mil_auth02_ci

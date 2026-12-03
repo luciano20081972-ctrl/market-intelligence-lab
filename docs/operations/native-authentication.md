@@ -21,12 +21,13 @@ rehearsal must verify the actual migration/runtime role privileges.
 
 ## Configuration
 
-Set `MIL_AUTH_MODE=native`, `MIL_EXPECTED_SCHEMA_REVISION=a015a0020001`, persistent
+Set `MIL_AUTH_MODE=native`, the schema revision expected by the reviewed release, persistent
 PostgreSQL, exact `MIL_AUTH_ALLOWED_ORIGINS` and restrictive `MIL_CORS_ORIGINS`.
 Production origins must use HTTPS; wildcard, path-bearing and missing origins
 are rejected. For the existing MIL exposure the origin includes `:8443`.
 The checked-in production environment example contains the exact existing origin.
 No Caddy, Tailscale, Funnel, DNS or Docker-network changes are needed.
+For the current review candidate, see [v0.16 production reconciliation](v016-production-reconciliation.md).
 
 Defaults: idle expiration 1,800 seconds; absolute expiration 28,800 seconds;
 last-seen writes at most once per 60 seconds per session. The touch interval can

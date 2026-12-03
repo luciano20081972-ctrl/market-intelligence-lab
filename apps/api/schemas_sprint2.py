@@ -60,6 +60,7 @@ class StrategyPage(BaseModel):
 class BacktestCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     strategy_version_id: UUID
+    originating_idea_id: UUID | None = None
     parameters: dict[str, Any] | None = None
     symbols: list[str] = Field(min_length=1, max_length=25)
     benchmark_symbol: str = "SPY"
@@ -100,6 +101,7 @@ class BacktestCreate(BaseModel):
 class BacktestSummaryResponse(BaseModel):
     id: UUID
     strategy_version_id: UUID
+    originating_idea_id: UUID | None
     strategy_name: str
     strategy_type: str
     status: str
@@ -216,6 +218,7 @@ class OrderPreviewResponse(BaseModel):
 class OrderResponse(BaseModel):
     id: UUID
     client_order_id: str
+    originating_decision_id: UUID | None
     symbol: str
     side: str
     order_type: str

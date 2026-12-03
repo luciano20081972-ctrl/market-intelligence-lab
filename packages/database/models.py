@@ -457,6 +457,99 @@ class Watchlist(Base):
     )
 
 
+class InvestorIdea(Base):
+    """A workspace-owned investor investigation, separate from a scientific hypothesis."""
+
+    __tablename__ = "investor_ideas"
+    __table_args__ = (
+        CheckConstraint(
+            "lifecycle IN ('DRAFT','RESEARCHING','READY_TO_TEST','DECIDED','CLOSED')",
+            name="investor_idea_lifecycle_valid",
+        ),
+        CheckConstraint(
+            "decision IN ('UNDECIDED','TRADE','NO_TRADE')", name="investor_idea_decision_valid"
+        ),
+        CheckConstraint(
+            "horizon IN ('UNSPECIFIED','INTRADAY_DAY','SWING','LONG_TERM')",
+            name="investor_idea_horizon_valid",
+        ),
+        Index("ix_investor_idea_workspace_updated", "workspace_id", "updated_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
+    )
+    asset_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("assets.id", ondelete="SET NULL"), index=True
+    )
+    hypothesis_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("research_hypotheses.id", ondelete="SET NULL"), index=True
+    )
+    title: Mapped[str] = mapped_column(String(240))
+    thesis: Mapped[str] = mapped_column(Text)
+    supporting_reasoning: Mapped[str | None] = mapped_column(Text)
+    risks: Mapped[str | None] = mapped_column(Text)
+    invalidation_condition: Mapped[str | None] = mapped_column(Text)
+    horizon: Mapped[str] = mapped_column(String(24), default="UNSPECIFIED", index=True)
+    lifecycle: Mapped[str] = mapped_column(String(24), default="DRAFT", index=True)
+    decision: Mapped[str] = mapped_column(String(16), default="UNDECIDED", index=True)
+    decided_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now, onupdate=utc_now)
+
+
+class InvestorIdeaDecisionRecord(Base):
+    """Immutable record of an explicit investor decision and its minimum context."""
+
+    __tablename__ = "investor_idea_decision_records"
+    __table_args__ = (
+        CheckConstraint(
+            "decision IN ('UNDECIDED','TRADE','NO_TRADE')",
+            name="investor_idea_decision_record_decision_valid",
+        ),
+        Index("ix_investor_idea_decision_workspace_recorded", "workspace_id", "recorded_at"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="RESTRICT"), index=True
+    )
+    idea_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("investor_ideas.id", ondelete="RESTRICT"), index=True
+    )
+    actor_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("user_profiles.id", ondelete="SET NULL"), index=True
+    )
+    decision: Mapped[str] = mapped_column(String(16), index=True)
+    decision_context: Mapped[dict[str, Any]] = mapped_column(JSON)
+    recorded_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now, index=True)
+
+
+class InvestorIdeaEvidence(Base):
+    __tablename__ = "investor_idea_evidence"
+    __table_args__ = (
+        CheckConstraint(
+            "relationship IN ('SUPPORTING','CONTRADICTING','CONSIDERED')",
+            name="investor_idea_evidence_relationship_valid",
+        ),
+        UniqueConstraint(
+            "idea_id", "evidence_id", "relationship", name="uq_investor_idea_evidence"
+        ),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="RESTRICT"), index=True
+    )
+    idea_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("investor_ideas.id", ondelete="RESTRICT"), index=True
+    )
+    evidence_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("evidence_records.id", ondelete="RESTRICT"), index=True
+    )
+    relationship: Mapped[str] = mapped_column(String(16), default="CONSIDERED")
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now)
+
+
 class WatchlistAsset(Base):
     __tablename__ = "watchlist_assets"
     __table_args__ = (UniqueConstraint("watchlist_id", "asset_id", name="uq_watchlist_asset_pair"),)
@@ -544,6 +637,9 @@ class BacktestRun(Base):
     )
     strategy_version_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("strategy_versions.id", ondelete="RESTRICT"), index=True
+    )
+    originating_idea_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("investor_ideas.id", ondelete="RESTRICT"), index=True
     )
     status: Mapped[str] = mapped_column(String(32), index=True)
     asset_symbols: Mapped[list[str]] = mapped_column(JSON)
@@ -707,6 +803,9 @@ class PaperOrder(Base):
     )
     asset_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("assets.id", ondelete="RESTRICT"), index=True
+    )
+    originating_decision_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("investor_idea_decision_records.id", ondelete="RESTRICT"), index=True
     )
     client_order_id: Mapped[str] = mapped_column(String(80))
     side: Mapped[str] = mapped_column(String(8))
@@ -4129,6 +4228,13 @@ class PaperPortfolioEvaluation(Base):
     attribution: Mapped[dict[str, Any]] = mapped_column(JSON)
     evaluated_at: Mapped[datetime] = mapped_column(UTCDateTime(), index=True)
     checksum: Mapped[str] = mapped_column(String(64), unique=True)
+
+
+@event.listens_for(InvestorIdeaDecisionRecord, "before_update")
+def _protect_investor_idea_decision_record(
+    _mapper: object, _connection: object, _target: InvestorIdeaDecisionRecord
+) -> None:
+    raise ValueError("investor decision records are immutable")
 
 
 @event.listens_for(ResearchMemoryEntry, "before_update")

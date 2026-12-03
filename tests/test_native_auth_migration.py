@@ -8,11 +8,12 @@ import subprocess
 import sys
 from datetime import timedelta
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import CheckConstraint, inspect, select
+from sqlalchemy import CheckConstraint, MetaData, Table, inspect, select
 from sqlalchemy.engine import make_url
 
 from packages.auth import native
@@ -21,8 +22,8 @@ from packages.core.time import utc_now
 from packages.database.base import Base
 from packages.database.models import (
     LEGACY_USER_ID,
+    LEGACY_WORKSPACE_ID,
     AuditEvent,
-    BacktestRun,
     PaperPortfolio,
     Strategy,
     StrategyVersion,
@@ -53,6 +54,8 @@ def exercise_migration(url: str, monkeypatch: pytest.MonkeyPatch) -> None:
     assert not inspect(engine).get_table_names(), "Requires an empty disposable database"
     factory = make_session_factory(engine)
     command.upgrade(config, "a141c0de0001")
+    metadata = MetaData()
+    historical_tables = {name: Table(name, metadata, autoload_with=engine) for name in PRESERVED}
     with factory.begin() as session:
         session.get(UserProfile, LEGACY_USER_ID).auth_subject = "retained-external-subject"
         strategy = Strategy(
@@ -70,8 +73,13 @@ def exercise_migration(url: str, monkeypatch: pytest.MonkeyPatch) -> None:
         session.add(version)
         session.flush()
         now = utc_now()
-        session.add(
-            BacktestRun(
+        session.execute(
+            Base.metadata.tables["backtest_runs"]
+            .insert()
+            .values(
+                id=uuid4(),
+                workspace_id=LEGACY_WORKSPACE_ID,
+                created_at=now,
                 strategy_version_id=version.id,
                 status="completed",
                 asset_symbols=["TEST"],
@@ -106,8 +114,7 @@ def exercise_migration(url: str, monkeypatch: pytest.MonkeyPatch) -> None:
         with engine.connect() as connection:
             return {
                 name: {
-                    repr(tuple(row))
-                    for row in connection.execute(select(Base.metadata.tables[name]))
+                    repr(tuple(row)) for row in connection.execute(select(historical_tables[name]))
                 }
                 for name in PRESERVED
             }
