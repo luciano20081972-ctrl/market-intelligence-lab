@@ -6,7 +6,7 @@ import uuid
 from datetime import timedelta
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -25,6 +25,7 @@ from packages.provenance import record_audit_event
 from packages.security import WorkspaceContext
 
 router = APIRouter(tags=["identity and workspaces"])
+owner_router = APIRouter(tags=["owner identity"])
 Role = Literal["owner", "admin", "member", "viewer"]
 
 
@@ -118,6 +119,36 @@ def auth_me(
         "display_name": profile.display_name,
         "provider": principal.provider,
     }
+
+
+def authorize_owner_ingress(
+    request: Request, principal: AuthPrincipal = Depends(get_principal)
+) -> Response:
+    if request.app.state.settings.auth_mode != tailnet.OWNER_MODE:
+        raise HTTPException(404, "Not found")
+    return Response(status_code=204)
+
+
+@owner_router.post("/auth/owner-admin")
+def enable_admin(
+    request: Request, principal: AuthPrincipal = Depends(get_principal)
+) -> dict[str, str | int]:
+    if request.app.state.settings.auth_mode != tailnet.OWNER_MODE:
+        raise HTTPException(404, "Not found")
+    return {
+        "grant": request.app.state.tailnet_admin.issue(),
+        "expires_in": tailnet.ADMIN_SECONDS,
+    }
+
+
+@owner_router.delete("/auth/owner-admin", status_code=204)
+def disable_admin(request: Request, principal: AuthPrincipal = Depends(get_principal)) -> Response:
+    if request.app.state.settings.auth_mode != tailnet.OWNER_MODE:
+        raise HTTPException(404, "Not found")
+    grants = request.headers.getlist(tailnet.ADMIN_HEADER)
+    if len(grants) == 1 and len(grants[0]) == 43:
+        request.app.state.tailnet_admin.revoke(grants[0])
+    return Response(status_code=204)
 
 
 @router.get("/auth/health")

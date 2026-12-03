@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -208,3 +209,22 @@ def test_native_password_and_bearer_cannot_fall_back(owner_client: TestClient):
         ).status_code
         == 400
     )
+
+
+def test_owner_endpoints_are_only_registered_in_the_owner_mode(engine: Engine) -> None:
+    with TestClient(create_app(Settings(environment="test"), engine)) as client:
+        assert client.get("/internal/owner/authorize", headers=OWNER).status_code == 404
+        assert client.post(ADMIN_ROUTE, headers=MUTATION).status_code == 404
+        assert client.delete(ADMIN_ROUTE, headers=MUTATION).status_code == 404
+
+
+def test_release_readiness_checks_the_bound_owner(engine: Engine, tmp_path: Path) -> None:
+    from scripts.private_beta_readiness import evaluate
+
+    settings = owner_settings().model_copy(update={"database_url": str(engine.url)})
+    assert evaluate(settings, root=tmp_path)["checks"]["AUTH"]["status"] == "PASS"
+    with make_session_factory(engine).begin() as session:
+        profile = session.get(UserProfile, LEGACY_USER_ID)
+        assert profile is not None
+        profile.is_disabled = True
+    assert evaluate(settings, root=tmp_path)["checks"]["AUTH"]["status"] == "WARN"

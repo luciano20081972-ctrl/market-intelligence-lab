@@ -38,7 +38,6 @@ from apps.api.routers import (
     sec_intelligence,
     strategies,
     system,
-    tailnet_owner,
     upstream,
     watchlists,
     world_data,
@@ -338,7 +337,14 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
 
     protected = [Depends(get_workspace_context)]
     if app_settings.auth_mode == tailnet.OWNER_MODE:
-        app.include_router(tailnet_owner.router)
+        app.include_router(identity.owner_router, prefix="/api/v1")
+        app.add_api_route(
+            "/internal/owner/authorize",
+            identity.authorize_owner_ingress,
+            methods=["GET"],
+            status_code=204,
+            include_in_schema=False,
+        )
     app.include_router(identity.router, prefix="/api/v1")
     app.include_router(native_auth.router, prefix="/api/v1")
     app.include_router(system.router, prefix="/api/v1", dependencies=protected)
