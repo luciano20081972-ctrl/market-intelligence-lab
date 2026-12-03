@@ -50,6 +50,9 @@ import { WorldDataSourceDetail } from "./pages/WorldDataSourceDetail";
 import { DataManifests, DataManifestDetail } from "./pages/DataManifests";
 import { MacroExplorer } from "./pages/MacroExplorer";
 import { EnergyExplorer } from "./pages/EnergyExplorer";
+import { IdeaDetail, Ideas } from "./pages/Ideas";
+import { TestHub } from "./pages/TestHub";
+import { Advanced } from "./pages/Advanced";
 import { CompanyDriverProfile } from "./pages/CompanyDriverProfile";
 import { DataRelevance } from "./pages/DataRelevance";
 import { EconomicGraphExplorer } from "./pages/EconomicGraphExplorer";
@@ -108,6 +111,12 @@ export function App() {
     <Route path="reset-password" element={<PasswordReset />} />
     <Route element={<ProtectedRoute />}><Route element={<Layout />}>
       <Route index element={<Overview />} />
+      <Route path="explore" element={<AssetExplorer />} />
+      <Route path="ideas" element={<Ideas />} />
+      <Route path="ideas/:id" element={<IdeaDetail />} />
+      <Route path="test" element={<TestHub />} />
+      <Route path="paper-trading" element={<PaperPortfolios />} />
+      <Route path="advanced" element={<Advanced />} />
       <Route path="watchlists" element={<Watchlists />} />
       <Route path="assets" element={<AssetExplorer />} />
       <Route path="assets/:symbol" element={<AssetDetail />} />

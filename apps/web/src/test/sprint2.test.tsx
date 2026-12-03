@@ -47,7 +47,7 @@ beforeEach(() => {
 });
 
 async function chooseAsset(label: string) {
-  await userEvent.type(screen.getByLabelText(label), "AAPL");
+  await userEvent.type(await screen.findByLabelText(label), "AAPL");
   await userEvent.click(await screen.findByRole("option", { name: /AAPL/ }));
 }
 

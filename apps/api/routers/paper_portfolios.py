@@ -21,6 +21,9 @@ from apps.api.schemas_sprint2 import (
 )
 from packages.core.time import utc_now
 from packages.database.models import (
+    Asset,
+    InvestorIdea,
+    InvestorIdeaDecisionRecord,
     PaperFill,
     PaperOrder,
     PaperPortfolio,
@@ -118,6 +121,7 @@ def _order_response(order: PaperOrder, idempotent_replay: bool = False) -> Order
     return OrderResponse(
         id=order.id,
         client_order_id=order.client_order_id,
+        originating_decision_id=order.originating_decision_id,
         symbol=order.asset.symbol,
         side=order.side,
         order_type=order.order_type,
@@ -184,11 +188,37 @@ def get_paper_portfolio(
     return _portfolio_response(session, _find_portfolio(session, portfolio_id))
 
 
+def _validate_idea_origin(
+    session: Session, portfolio: PaperPortfolio, payload: OrderPayload
+) -> None:
+    if payload.originating_decision_id is None:
+        return
+    decision = session.scalar(
+        select(InvestorIdeaDecisionRecord)
+        .join(InvestorIdea, InvestorIdea.id == InvestorIdeaDecisionRecord.idea_id)
+        .where(
+            InvestorIdeaDecisionRecord.id == payload.originating_decision_id,
+            InvestorIdeaDecisionRecord.workspace_id == portfolio.workspace_id,
+            InvestorIdea.workspace_id == portfolio.workspace_id,
+        )
+    )
+    if decision is None:
+        raise HTTPException(status_code=404, detail="Idea decision was not found")
+    if decision.decision != "TRADE":
+        raise HTTPException(
+            status_code=422, detail="Only TRADE decisions can originate paper orders"
+        )
+    asset = session.scalar(select(Asset).where(Asset.symbol == payload.symbol))
+    if asset is None or str(asset.id) != decision.decision_context.get("asset_id"):
+        raise HTTPException(status_code=422, detail="Decision asset must match order asset")
+
+
 @router.post("/{portfolio_id}/orders/preview", response_model=OrderPreviewResponse)
 def preview_order(
     portfolio_id: UUID, payload: OrderPayload, session: Session = Depends(get_db)
 ) -> OrderPreviewResponse:
     portfolio = _find_portfolio(session, portfolio_id)
+    _validate_idea_origin(session, portfolio, payload)
     try:
         preview = PaperTradingEngine().preview(session, portfolio, payload)
     except ValueError as exc:
@@ -203,6 +233,7 @@ def submit_order(
     portfolio_id: UUID, payload: OrderPayload, session: Session = Depends(get_db)
 ) -> OrderResponse:
     portfolio = _find_portfolio(session, portfolio_id)
+    _validate_idea_origin(session, portfolio, payload)
     try:
         result = PaperTradingEngine().submit(session, portfolio, payload)
         order = _find_order(session, portfolio.id, result.order_id)
@@ -212,7 +243,14 @@ def submit_order(
                 action="paper_order.submitted",
                 entity_type="paper_order",
                 entity_id=order.id,
-                details={"status": order.status, "symbol": order.asset.symbol},
+                details={
+                    "status": order.status,
+                    "symbol": order.asset.symbol,
+                    "originating_decision_id": (
+                        str(order.originating_decision_id)
+                        if order.originating_decision_id else None
+                    ),
+                },
             )
         session.commit()
     except ValueError as exc:

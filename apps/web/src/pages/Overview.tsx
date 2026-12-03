@@ -7,6 +7,7 @@ import { marketTime } from "../marketPresentation";
 const actions = [
   { to: "/watchlists", title: "View Watchlists", detail: "Open the companies and funds you follow." },
   { to: "/assets", title: "Research Markets", detail: "Find a security and inspect its available data." },
+  { to: "/ideas", title: "Develop an Idea", detail: "Record a thesis and review evidence and decisions." },
   { to: "/strategies", title: "Test a Strategy", detail: "Set assumptions for a historical test." },
   { to: "/backtests", title: "Review Backtests", detail: "Check results, costs, and validation warnings." },
   { to: "/paper-portfolios", title: "Open Paper Portfolio", detail: "Review simulated positions and risk." },

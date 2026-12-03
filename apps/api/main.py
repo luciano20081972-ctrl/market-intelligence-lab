@@ -23,6 +23,7 @@ from apps.api.routers import (
     comparisons,
     economic_graph,
     hypotheses,
+    ideas,
     identity,
     infrastructure,
     market_data,
@@ -267,6 +268,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
     app.include_router(system.router, prefix="/api/v1", dependencies=protected)
     app.include_router(assets.router, prefix="/api/v1", dependencies=protected)
     app.include_router(watchlists.router, prefix="/api/v1", dependencies=protected)
+    app.include_router(ideas.router, prefix="/api/v1", dependencies=protected)
     app.include_router(strategies.router, prefix="/api/v1", dependencies=protected)
     app.include_router(backtests.router, prefix="/api/v1", dependencies=protected)
     app.include_router(comparisons.router, prefix="/api/v1", dependencies=protected)

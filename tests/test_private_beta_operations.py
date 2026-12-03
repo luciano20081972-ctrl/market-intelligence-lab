@@ -9,7 +9,7 @@ import yaml
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, func, select, update
 
-from packages.core.config import Settings
+from packages.core.config import EXPECTED_SCHEMA_REVISION, Settings
 from packages.database.models import (
     LEGACY_WORKSPACE_ID,
     OperationalAlert,
@@ -236,8 +236,8 @@ def test_operations_center_and_dependency_health_are_sanitized(client: TestClien
     assert dependencies.status_code == 200
     assert "database_url" not in dependencies.text.lower()
     manifest = client.get("/health/deployment").json()
-    assert manifest["application_version"] == "0.15.0"
-    assert manifest["alembic_revision"] == "a015a0020001"
+    assert manifest["application_version"] == "0.16.0"
+    assert manifest["alembic_revision"] == EXPECTED_SCHEMA_REVISION
 
 
 def test_backup_restore_fixture_round_trip_verifies_checksums(tmp_path: Path) -> None:
@@ -257,7 +257,7 @@ def test_backup_restore_fixture_round_trip_verifies_checksums(tmp_path: Path) ->
     )
     assert len(str(manifest["checksum"])) == 64
     assert manifest["verification_state"] == "UNVERIFIED"
-    assert manifest["configuration_template_version"] == "v0.14.1"
+    assert manifest["configuration_template_version"] == "v0.16.0"
     assert manifest["compose_checksum"] == "capture-at-deployment"
     assert manifest["image_digests"] == []
 

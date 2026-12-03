@@ -52,6 +52,7 @@ def run_backtest(
     start_time: datetime,
     end_time: datetime,
     settings: Settings,
+    originating_idea_id: UUID | None = None,
 ) -> BacktestRun:
     version = session.get(StrategyVersion, strategy_version_id)
     if version is None:
@@ -129,9 +130,7 @@ def run_backtest(
         bars_by_symbol[symbol] = [_historical_bar(bar, symbol) for bar in bars]
     if any(not bars_by_symbol[symbol] for symbol in symbols):
         empty = [symbol for symbol in symbols if not bars_by_symbol[symbol]]
-        raise ValueError(
-            f"INSUFFICIENT HISTORICAL DATA: {', '.join(empty)}"
-        )
+        raise ValueError(f"INSUFFICIENT HISTORICAL DATA: {', '.join(empty)}")
     if len(classifications) > 1 and not config.allow_mixed_data:
         raise ValueError("Mixed synthetic and imported series are rejected by default")
 
@@ -144,6 +143,7 @@ def run_backtest(
     )
     run = BacktestRun(
         strategy_version_id=version.id,
+        originating_idea_id=originating_idea_id,
         status="completed",
         asset_symbols=config.symbols,
         benchmark_symbol=config.benchmark_symbol,
