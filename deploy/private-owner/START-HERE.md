@@ -65,6 +65,18 @@ Apply this configuration to an approved staging site using the existing owner im
 
 Administrator mode applies the existing roles for up to ten minutes. One grant is active across the installation. A new grant cancels the previous one. Changing the mode never assigns workspace membership or expands a viewer's permissions. The API uses one worker and listens only on the private Unix socket. The web container has no external network interface. The owner profile, native credentials, and existing sessions remain in the database for recovery. Owner mode accepts the Tailscale identity on each request and has no password or bearer-token fallback.
 
+### Replace the ingress pair on an existing staging site
+
+Keep both socket directories at fixed host paths outside versioned release directories. Preserve the directories themselves while the containers are running. Docker bind mounts retain their original directory inode if a host path is renamed and replaced. A healthy replacement API can then listen in a different directory from the one Nginx still sees. Web readiness now requires an anonymous request through Nginx to reach the API and return 401. The release check compares the actual mount identities.
+
+For an approved staging site already at `f01800000001`, first retain the staging rollback checkpoint and confirm the approved image IDs are already loaded. Set the PowerShell variables below to the existing staging SSH alias, Compose project, environment file and Compose paths. Use the corrected owner overlay and preserve the site override, if one exists.
+
+```powershell
+ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -- $StagingSshHost "docker compose --project-name $StagingProject --env-file $StagingComposeEnv -f $StagingBaseCompose -f $FixedOwnerOverlay -f $StagingSiteOverlay up -d --no-deps --no-build --pull never --force-recreate --wait --wait-timeout 240 api web"
+```
+
+Omit the final `-f` pair if the site has no override. From the enrolled staging device, confirm that `/health` returns healthy JSON, `/health/deployment` returns the expected loaded release identity and revision, and anonymous access is rejected. On failure, use the recorded staging rollback procedure. Record the host and both containers' device and inode for the API socket directory alongside API and web timestamps. Paired replacement keeps the existing staging database and uses the loaded image pair.
+
 ## Backup, rehearsed upgrade and approved deployment
 
 Set a GnuPG AES256 recovery passphrase outside the source, raw data and snapshots. The operator-owned regular file must be mode 0600 and contain a high-entropy key generated and escrowed through the approved private process. Verify the recovery key is available to the recovery operator independently. Do not paste it into GitHub, chat or a PowerShell command.

@@ -102,6 +102,7 @@ native_edge_health() {
 }
 owner_edge_health() {
   local role id status
+  check_owner_api_mounts "$api_socket_dir" candidate
   for role in "${roles[@]}"; do
     id=$(candidate ps -q "$role")
     [[ "$(docker_local inspect --format '{{.State.Health.Status}}' "$id")" == healthy ]] ||
@@ -231,7 +232,7 @@ if [[ "$mode" == deploy ]]; then
   [[ "$(revision "$db_file")" == "$to_revision" ]]
   fingerprint "$db_file" > "$snapshot/after.tsv"
   cmp -s "$snapshot/preserved.tsv" "$snapshot/after.tsv" || fail 'Upgrade preservation fingerprints differ'
-  candidate up -d --no-build --pull never --wait --wait-timeout 240 "${roles[@]}"
+  candidate up -d --no-build --pull never --force-recreate --wait --wait-timeout 240 "${roles[@]}"
   owner_edge_health
   printf 'Cutover automated checks passed. Complete operator smoke checks. Backup %s\n' "$snapshot"
 elif [[ "$mode" == rollback ]]; then

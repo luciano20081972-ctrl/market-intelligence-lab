@@ -23,6 +23,17 @@ require_docker() {
     fail 'The qualified images require a local Linux x86_64 Docker daemon'
   [[ "$(image_id postgres:18.4-bookworm)" == "$pg_id" ]] || fail 'The pinned PostgreSQL 18.4 toolbox is required'
 }
+check_owner_api_mounts() {
+  local directory=$1 expected role mounted
+  shift
+  expected=$(stat -c '%d:%i' -- "$directory") || fail 'Cannot stat the private API socket directory'
+  for role in api web; do
+    mounted=$("$@" exec -T "$role" stat -c '%d:%i' /run/mil-api) ||
+      fail "Cannot stat the private API socket mount in $role"
+    [[ "$mounted" == "$expected" ]] ||
+      fail "Private API socket mount differs in $role. Check the shared directory and replace both ingress containers."
+  done
+}
 load_images() {
   local role imported target expected current
   for role in api web; do

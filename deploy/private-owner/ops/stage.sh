@@ -14,7 +14,7 @@ cleanup() {
   close_backup_key
   docker_local run --rm --pull never --network none --user 0 \
     --mount "type=bind,src=$stage,dst=/fixture" --entrypoint sh "$api_id" \
-    -ec 'rm -rf /fixture/api /fixture/edge' >/dev/null 2>&1 || true
+    -ec 'rm -rf /fixture/api /fixture/retired-api /fixture/edge' >/dev/null 2>&1 || true
   rm -rf -- "$stage"
 }
 trap cleanup EXIT
@@ -139,10 +139,35 @@ compose run -T --rm --no-deps --entrypoint sh api -ec \
 fingerprint > "$stage/recovery/after.tsv"
 cmp -s "$stage/recovery/preserved.tsv" "$stage/recovery/after.tsv" || fail 'Disposable migration changed retained data'
 compose up -d --no-build --pull never --wait --wait-timeout 180 "${roles[@]}"
+check_owner_api_mounts "$stage/api" compose
+
+# An already-running consumer keeps its directory mount when the host path is replaced.
+compose stop api
+mv -- "$stage/api" "$stage/retired-api"
+mkdir "$stage/api"
+docker_local run --rm --pull never --network none --user 0 \
+  --mount "type=bind,src=$stage,dst=/fixture" --entrypoint sh "$web_id" \
+  -ec 'chown 10001:10001 /fixture/api; chmod 0700 /fixture/api'
+compose up -d --no-build --pull never --no-deps --force-recreate --wait --wait-timeout 90 api
+compose exec -T api python -m scripts.tailnet_owner_health
+if (check_owner_api_mounts "$stage/api" compose); then
+  fail 'The mount check accepted a retired web bind mount'
+fi
+status=$(compose exec -T web curl --silent --show-error --noproxy '*' --max-time 5 \
+  --unix-socket /run/mil-edge/web.sock --output /dev/null --write-out '%{http_code}' http://localhost/health)
+[[ "$status" == 502 ]] || fail "Expected 502 from the retired web bind mount, got $status"
+web_health=$(docker_local inspect --format '{{index .Config.Healthcheck.Test 1}}' "$(compose ps -q web)")
+if compose exec -T web sh -ec "$web_health"; then
+  fail 'Web readiness accepted a 502 from the retired bind mount'
+fi
+printf 'Replacement API was healthy while the retired web mount returned 502 and failed readiness.\n'
+compose up -d --no-build --pull never --no-deps --force-recreate --wait --wait-timeout 90 web
+check_owner_api_mounts "$stage/api" compose
+
 docker_local run --pull never --rm --network none --user 10001:10001 \
   --mount "type=bind,src=$stage/edge,dst=/run/mil-edge,readonly" \
   --mount "type=bind,src=$stage/stage-edge.py,dst=/stage-edge.py,readonly" \
-  --entrypoint python "$api_id" /stage-edge.py "$release_commit"
+  --entrypoint python "$api_id" /stage-edge.py "$release_commit" "$to_revision"
 compose exec -T api python -c 'import socket; s=socket.socket(); s.settimeout(1); assert s.connect_ex(("127.0.0.1", 8000)) != 0'
 compose exec -T api sh -ec 'export MIL_DATABASE_URL="$(cat /run/secrets/mil_database_url)"; python /release/stage-check.py verify'
 printf 'All five service roles passed disposable staging checks.\n'
