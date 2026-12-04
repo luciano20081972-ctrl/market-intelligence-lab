@@ -18,6 +18,7 @@ class OrderRequest(BaseModel):
     quantity: Decimal = Field(gt=0, max_digits=20, decimal_places=8)
     limit_price: Decimal | None = Field(default=None, gt=0, max_digits=20, decimal_places=8)
     stop_price: Decimal | None = Field(default=None, gt=0, max_digits=20, decimal_places=8)
+    originating_decision_id: UUID | None = None
 
     @field_validator("symbol")
     @classmethod

@@ -6,13 +6,13 @@ import uuid
 from datetime import timedelta
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from apps.api.dependencies import get_db, get_principal
-from packages.auth import AuthError, AuthPrincipal, authenticate_request, native
+from packages.auth import AuthError, AuthPrincipal, authenticate_request, native, tailnet
 from packages.core.time import utc_now
 from packages.database.models import (
     AuditEvent,
@@ -25,6 +25,7 @@ from packages.provenance import record_audit_event
 from packages.security import WorkspaceContext
 
 router = APIRouter(tags=["identity and workspaces"])
+owner_router = APIRouter(tags=["owner identity"])
 Role = Literal["owner", "admin", "member", "viewer"]
 
 
@@ -86,7 +87,9 @@ def _require_workspace_permission(
     session: Session, workspace_id: uuid.UUID, user_id: uuid.UUID, permission: str
 ) -> WorkspaceContext:
     membership = _membership(session, workspace_id, user_id)
-    context = WorkspaceContext(workspace_id, user_id, membership.role)
+    context = WorkspaceContext(
+        workspace_id, user_id, tailnet.workspace_role(session, membership.role)
+    )
     if not context.allows(permission):
         raise HTTPException(status_code=403, detail="Permission denied")
     session.info["workspace_id"] = workspace_id
@@ -118,9 +121,43 @@ def auth_me(
     }
 
 
+def authorize_owner_ingress(
+    request: Request, principal: AuthPrincipal = Depends(get_principal)
+) -> Response:
+    if request.app.state.settings.auth_mode != tailnet.OWNER_MODE:
+        raise HTTPException(404, "Not found")
+    return Response(status_code=204)
+
+
+@owner_router.post("/auth/owner-admin")
+def enable_admin(
+    request: Request, principal: AuthPrincipal = Depends(get_principal)
+) -> dict[str, str | int]:
+    if request.app.state.settings.auth_mode != tailnet.OWNER_MODE:
+        raise HTTPException(404, "Not found")
+    return {
+        "grant": request.app.state.tailnet_admin.issue(),
+        "expires_in": tailnet.ADMIN_SECONDS,
+    }
+
+
+@owner_router.delete("/auth/owner-admin", status_code=204)
+def disable_admin(request: Request, principal: AuthPrincipal = Depends(get_principal)) -> Response:
+    if request.app.state.settings.auth_mode != tailnet.OWNER_MODE:
+        raise HTTPException(404, "Not found")
+    grants = request.headers.getlist(tailnet.ADMIN_HEADER)
+    if len(grants) == 1 and len(grants[0]) == 43:
+        request.app.state.tailnet_admin.revoke(grants[0])
+    return Response(status_code=204)
+
+
 @router.get("/auth/health")
 def auth_health(request: Request, session: Session = Depends(get_db)) -> dict[str, object]:
     settings = request.app.state.settings
+    if settings.auth_mode == tailnet.OWNER_MODE:
+        if tailnet.owner_profile(session, settings) is None:
+            raise HTTPException(503, "Owner account is unavailable")
+        return {"status": "healthy", "mode": tailnet.OWNER_MODE, "provider_configured": True}
     if settings.auth_mode == "native":
         healthy = native.ready(session)
         if not healthy:
@@ -139,7 +176,7 @@ def auth_health(request: Request, session: Session = Depends(get_db)) -> dict[st
 def record_auth_event(
     payload: AuthAuditPayload, request: Request, session: Session = Depends(get_db)
 ) -> dict[str, bool]:
-    if request.app.state.settings.auth_mode == "native":
+    if request.app.state.settings.auth_mode in {"native", tailnet.OWNER_MODE}:
         raise HTTPException(404, "Not found")
     try:
         principal = authenticate_request(
@@ -203,6 +240,8 @@ def create_workspace(
     principal: AuthPrincipal = Depends(get_principal),
     session: Session = Depends(get_db),
 ) -> dict[str, object]:
+    if session.info.get("tailnet_admin") is False:
+        raise HTTPException(403, "Administrator mode is required")
     workspace = Workspace(
         name=payload.name.strip(), slug=payload.slug, created_by_user_id=principal.user_id
     )
@@ -230,7 +269,10 @@ def list_workspaces(
         .where(WorkspaceMembership.user_id == principal.user_id)
         .order_by(Workspace.name)
     ).all()
-    return [_workspace_response(workspace, role) for workspace, role in rows]
+    return [
+        _workspace_response(workspace, tailnet.workspace_role(session, role))
+        for workspace, role in rows
+    ]
 
 
 @router.get("/workspaces/{workspace_id}")
@@ -243,7 +285,7 @@ def get_workspace(
     workspace = session.get(Workspace, workspace_id)
     if workspace is None:
         raise HTTPException(status_code=404, detail="Workspace was not found")
-    return _workspace_response(workspace, membership.role)
+    return _workspace_response(workspace, tailnet.workspace_role(session, membership.role))
 
 
 @router.patch("/workspaces/{workspace_id}")

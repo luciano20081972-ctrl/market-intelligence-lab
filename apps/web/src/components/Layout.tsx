@@ -1,5 +1,5 @@
 import { NavLink, Outlet, useLocation } from "react-router";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAuth } from "../auth";
 import { DemoWarning } from "./States";
 
@@ -16,23 +16,25 @@ interface NavigationSection {
 
 const primarySections: NavigationSection[] = [
   { label: "Home", links: [{ to: "/", label: "Dashboard", description: "System health, data status, and next steps" }] },
-  { label: "Research", links: [
+  { label: "Markets & research", links: [
     { to: "/watchlists", label: "Watchlists", description: "Keep the companies and funds you follow in one place" },
     { to: "/assets", label: "Market Research", description: "Explore market history and available assets" },
+    { to: "/ideas", label: "Ideas", description: "Investigate and record investment ideas" },
     { to: "/sec", label: "Company Filings & Activity", description: "Review SEC filings, ownership, and company disclosures" },
     { to: "/research/hypotheses", label: "Factor Research", description: "Test economic ideas with controlled historical experiments" },
   ] },
-  { label: "Test Strategies", links: [
+  { label: "Backtests", links: [
+    { to: "/test", label: "Historical Test Guide" },
     { to: "/strategies", label: "Strategy Lab", description: "Choose assumptions and prepare a historical test" },
     { to: "/backtests", label: "Backtest Results", description: "Review completed historical strategy tests" },
     { to: "/optimization", label: "Strategy Optimization", description: "Compare constrained strategy configurations" },
   ] },
-  { label: "Paper Trading", links: [
+  { label: "Simulated portfolios", links: [
     { to: "/paper-portfolios", label: "Paper Portfolios", description: "Review simulated portfolios, orders, and performance" },
     { to: "/paper/lab", label: "Paper Portfolio Lab", description: "Build risk-reviewed simulated plans from qualified research" },
     { to: "/paper/performance", label: "Paper Performance", description: "Evaluate simulated outcomes separately from forecast quality" },
   ] },
-  { label: "Data", links: [
+  { label: "Data & provenance", links: [
     { to: "/data-sources", label: "Market Data", description: "See available data and when it was last refreshed" },
     { to: "/imports", label: "Import Market Data", description: "Refresh or add historical market data" },
     { to: "/providers", label: "Data Provider Status", description: "Check whether connected data providers are working" },
@@ -44,6 +46,7 @@ const primarySections: NavigationSection[] = [
 
 const advancedSections: NavigationSection[] = [
   { label: "Advanced research", links: [
+    { to: "/advanced", label: "Advanced Tools Overview" },
     { to: "/world-data", label: "Official Data Sources" },
     { to: "/world-data/manifests", label: "Data History & Provenance" },
     { to: "/world-data/macro", label: "Economic Data & Revisions" },
@@ -89,7 +92,7 @@ const advancedSections: NavigationSection[] = [
     { to: "/reconciliation", label: "Data Reconciliation" },
     { to: "/provider-comparisons", label: "Provider Comparison" },
   ] },
-  { label: "Administration", links: [
+  { label: "Operations & settings", links: [
     { to: "/status", label: "System Status" },
     { to: "/infrastructure", label: "System Services" },
     { to: "/upstream", label: "Data Providers & Integrations" },
@@ -101,53 +104,130 @@ const advancedSections: NavigationSection[] = [
   ] },
 ];
 
-function NavigationLinks({ section }: { section: NavigationSection }) {
+const detailParents: Record<string, string> = {
+  "/research/experiments/": "/research/hypotheses",
+  "/research/lineage/": "/research/features/explorer",
+  "/research/screening-runs/": "/research/funnel",
+  "/research/skeptic/reviews/": "/research/skeptic/challenges",
+};
+
+function matchNavigation(pathname: string) {
+  const path = Object.keys(detailParents).find(prefix => pathname.startsWith(prefix));
+  const aliases: Record<string, string> = { "/explore": "/assets", "/paper-trading": "/paper-portfolios" };
+  const target = (path && detailParents[path]) || aliases[pathname] || pathname;
+  return [...primarySections, ...advancedSections].flatMap(section =>
+    section.links
+      .filter(link => target === link.to || (link.to !== "/" && target.startsWith(link.to + "/")))
+      .map(link => ({ ...link, section: section.label })),
+  ).sort((a, b) => b.to.length - a.to.length)[0];
+}
+
+function NavigationLinks({ section, selected }: { section: NavigationSection; selected?: string }) {
   return <div className="nav-section">
     <span className="nav-heading">{section.label}</span>
     {section.links.map(({ to, label, description }) =>
-      <NavLink key={to} to={to} end={to === "/"} title={description}>{label}</NavLink>
+      <NavLink key={to} to={to} end title={description} className={selected === to ? "selected" : undefined}>
+        {label}
+      </NavLink>
     )}
   </div>;
 }
 
 export function Layout() {
   const auth = useAuth();
-  const [logoutError, setLogoutError] = useState("");
-  async function signOut() {
-    setLogoutError("");
-    try { await auth.signOut(); }
-    catch { setLogoutError("Sign-out could not be confirmed. Please retry."); }
-  }
   const location = useLocation();
-  const advancedRouteActive = advancedSections.some(section =>
-    section.links.some(link => location.pathname === link.to || location.pathname.startsWith(`${link.to}/`))
-  );
+  const selected = matchNavigation(location.pathname);
+  const advancedActive = advancedSections.some(section => section.links.some(link =>
+    location.pathname === link.to || location.pathname.startsWith(link.to + "/"),
+  ));
+  const [advancedOpen, setAdvancedOpen] = useState(advancedActive);
+  const [toolSearch, setToolSearch] = useState("");
+  const [sessionError, setSessionError] = useState("");
+  const [adminPending, setAdminPending] = useState(false);
+  const summary = useRef<HTMLElement>(null);
+  const search = toolSearch.trim().toLowerCase();
+  const filtered = advancedSections.map(section => ({
+    ...section,
+    links: section.links.filter(link => link.label.toLowerCase().includes(search)),
+  })).filter(section => section.links.length > 0);
+
+  useEffect(() => setAdvancedOpen(advancedActive), [advancedActive]);
+  useEffect(() => setToolSearch(""), [location.pathname]);
+
+  async function signOut() {
+    setSessionError("");
+    try { await auth.signOut(); }
+    catch { setSessionError("Sign-out could not be confirmed. Please retry."); }
+  }
+
+  async function toggleAdmin() {
+    setSessionError("");
+    setAdminPending(true);
+    try { await auth.toggleAdminMode(); }
+    catch { setSessionError("Administrator mode could not be updated. Please retry."); }
+    finally { setAdminPending(false); }
+  }
+
   return <div className="app-shell">
+    <a className="skip-link" href="#main-content" onClick={event => {
+      event.preventDefault();
+      document.getElementById("main-content")?.focus();
+    }}>Skip to content</a>
     <aside className="sidebar">
       <div className="brand">
         <picture>
           <source media="(max-width: 600px)" srcSet="/assets/branding/market-intelligence-lab-app-icon-256.png" />
-          <img className="brand-logo" src="/assets/branding/market-intelligence-lab-logo-512.webp" alt="Market Intelligence Lab" />
+          <img className="brand-logo" src="/assets/branding/market-intelligence-lab-logo-512.webp" alt="Market Intelligence Lab" width="40" height="40" />
         </picture>
-        <div>Market Intelligence Lab<small>Real Market Foundation · paper-only intelligence · v0.15.0</small></div>
+        <div>Market Intelligence Lab<small>Research workbench</small></div>
       </div>
       <nav aria-label="Primary navigation">
-        {primarySections.map(section => <NavigationLinks key={section.label} section={section} />)}
-        <details className="advanced-nav" open={advancedRouteActive ? true : undefined}>
-          <summary>More & administration</summary>
-          <p>Technical, operational, and rarely used tools</p>
-          {advancedSections.map(section => <NavigationLinks key={section.label} section={section} />)}
+        <div className="nav-primary">
+          {primarySections.map(section => <NavigationLinks key={section.label} section={section} selected={selected?.to} />)}
+        </div>
+        <details className="advanced-nav" open={advancedOpen} onToggle={event => setAdvancedOpen(event.currentTarget.open)}
+          onKeyDown={event => {
+            if (event.key === "Escape" && event.currentTarget.open) {
+              event.preventDefault();
+              setAdvancedOpen(false);
+              summary.current?.focus();
+            }
+          }}>
+          <summary ref={summary}>More &amp; administration</summary>
+          <div className="advanced-tools">
+            <label className="tool-search"><span>Find a tool</span>
+              <input type="search" value={toolSearch} onChange={event => setToolSearch(event.target.value)} />
+            </label>
+            {filtered.length === 0 && <p role="status">No tools match your search.</p>}
+            {filtered.map(section => <NavigationLinks key={section.label} section={section} selected={selected?.to} />)}
+          </div>
         </details>
       </nav>
-      <div className="sidebar-foot"><span className="status-dot" />Private research environment</div>
+      <div className="sidebar-foot">Private research environment</div>
     </aside>
     <div className="main-column">
-      <header className="topbar"><div><b>{auth.workspace?.name ?? "Research workspace"}</b><span>Simulation only · {auth.workspace?.role}</span></div>
-        <select aria-label="Workspace" value={auth.workspace?.id ?? ""} onChange={(event) => auth.switchWorkspace(event.target.value)}>{auth.workspaces.map((workspace) => <option key={workspace.id} value={workspace.id}>{workspace.name}</option>)}</select>
-        <button onClick={() => void signOut()}>Sign out</button><span className="version-chip">v0.15.0</span></header>
-      {logoutError && <p role="alert">{logoutError}</p>}
-      <DemoWarning />
-      <main><Outlet /></main>
+      <header className="topbar">
+        <div className="route-context">
+          <span>{selected?.section ?? "Workspace"}</span>
+          <b>{selected?.label ?? "Research workspace"}</b>
+        </div>
+        <div className="workspace-controls">
+          <div className="workspace-mode">Simulation only{auth.workspace?.role && ` · ${auth.workspace.role}`}</div>
+          <select aria-label="Workspace" value={auth.workspace?.id ?? ""} onChange={event => auth.switchWorkspace(event.target.value)}>
+            {auth.workspaces.map(workspace => <option key={workspace.id} value={workspace.id}>{workspace.name}</option>)}
+          </select>
+          {auth.user?.provider === "tailscale" ? <button type="button" className="owner-admin-toggle"
+            aria-pressed={auth.adminMode}
+            aria-disabled={adminPending} onClick={() => { if (!adminPending) void toggleAdmin(); }}>
+            Administrator mode <small aria-hidden="true">{auth.adminMode ? "On" : "Off"}</small>
+          </button> : <button onClick={() => void signOut()}>Sign out</button>}
+        </div>
+      </header>
+      <main id="main-content" tabIndex={-1}>
+        {sessionError && <p className="shell-error" role="alert">{sessionError}</p>}
+        <DemoWarning />
+        <Outlet />
+      </main>
     </div>
   </div>;
 }

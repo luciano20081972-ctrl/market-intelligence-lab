@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
 import { api } from "../api";
+import { ReportTable } from "../components/ReportTable";
 import { EmptyState, ErrorState, LoadingState } from "../components/States";
 
 const partitionLabel = (value: string) => new Date(value).toLocaleDateString();
@@ -46,12 +47,12 @@ export function FactorExperimentDetail() {
   const { id = "" } = useParams();
   const query = useQuery({ queryKey: ["factor-experiment", id], queryFn: () => api.factorExperiment(id), enabled: Boolean(id) });
   if (query.isLoading) return <LoadingState label="Loading immutable factor experiment" />;
-  if (query.error) return <ErrorState error={query.error} />;
+  if (query.error) return <ErrorState error={query.error} retry={() => { void query.refetch(); }} />;
   const item = query.data;
   return <section><Link className="back-link" to={`/research/hypotheses/${item?.hypothesis_id}`}>← Hypothesis</Link><div className="page-heading"><div><p className="eyebrow">IMMUTABLE EXPERIMENT</p><h1>Factor Experiment</h1><p>{item?.status} · {item?.conclusion ?? "pending"} · seed {item?.seed}</p></div></div>
     <div className="partition-strip"><article><b>TRAIN</b><span>Feature and baseline fitting only</span></article><article><b>VALIDATION</b><span>Method selection and robustness</span></article><article><b>FINAL OUT-OF-SAMPLE</b><span>Sealed from hypothesis generation</span></article></div>
     <div className="source-grid"><Link className="panel" to={`/research/experiments/${id}/walk-forward`}><h2>Walk-Forward Results</h2><p>Folds, purging, embargo, warnings, and failures.</p></Link><Link className="panel" to={`/research/experiments/${id}/robustness`}><h2>Robustness Matrix</h2><p>Variants, ablations, and negative controls.</p></Link><Link className="panel" to={`/research/experiments/${id}/statistics`}><h2>Factor Statistics</h2><p>IC, quantiles, coverage, and corrected significance.</p></Link><Link className="panel" to={`/research/experiments/${id}/gates`}><h2>Validation Gates</h2><p>No direct path to paper eligibility.</p></Link></div>
-    <article className="panel"><h2>Protocol and reproducibility</h2><pre className="json-block">{JSON.stringify({ validation_protocol: item?.validation_protocol, cost_assumptions: item?.cost_assumptions, dependency_versions: item?.dependency_versions, warnings: item?.warnings }, null, 2)}</pre></article>
+    <details className="panel disclosure-panel"><summary>Protocol and reproducibility</summary><pre className="json-block" role="region" aria-label="Experiment protocol" tabIndex={0}>{JSON.stringify({ validation_protocol: item?.validation_protocol, cost_assumptions: item?.cost_assumptions, dependency_versions: item?.dependency_versions, warnings: item?.warnings }, null, 2)}</pre></details>
   </section>;
 }
 
@@ -60,7 +61,7 @@ export function WalkForwardResults() {
   const query = useQuery({ queryKey: ["experiment-folds", id], queryFn: () => api.experimentFolds(id), enabled: Boolean(id) });
   if (query.isLoading) return <LoadingState label="Loading walk-forward folds" />;
   if (query.error) return <ErrorState error={query.error} />;
-  return <section><Link className="back-link" to={`/research/experiments/${id}`}>← Experiment</Link><div className="page-heading"><div><p className="eyebrow">FAILED FOLDS REMAIN VISIBLE</p><h1>Walk-Forward Results</h1><p>Expanding windows with explicit purge and embargo observations.</p></div></div><div className="table-wrap"><table><thead><tr><th>Fold</th><th>TRAIN</th><th>VALIDATION</th><th>FINAL OOS</th><th>Purge / Embargo</th><th>Rank IC</th><th>Coverage</th></tr></thead><tbody>{query.data?.items.map(fold => <tr key={fold.id}><td>{fold.fold_number + 1}</td><td>{partitionLabel(fold.train[0])} → {partitionLabel(fold.train[1])}</td><td>{partitionLabel(fold.validation[0])} → {partitionLabel(fold.validation[1])}</td><td>{partitionLabel(fold.final_out_of_sample_test[0])} → {partitionLabel(fold.final_out_of_sample_test[1])}</td><td>{fold.purge_observations} / {fold.embargo_observations}</td><td>{Number(fold.factor_statistics.spearman_ic).toFixed(4)}</td><td>{fold.coverage}</td></tr>)}</tbody></table></div></section>;
+  return <section><Link className="back-link" to={`/research/experiments/${id}`}>← Experiment</Link><div className="page-heading"><div><p className="eyebrow">FAILED FOLDS REMAIN VISIBLE</p><h1>Walk-Forward Results</h1><p>Expanding windows with explicit purge and embargo observations.</p></div></div><ReportTable label="Walk-forward fold results"><thead><tr><th scope="col">Fold</th><th scope="col">TRAIN</th><th scope="col">VALIDATION</th><th scope="col">FINAL OOS</th><th scope="col">Purge / Embargo</th><th scope="col">Rank IC</th><th scope="col">Coverage</th></tr></thead><tbody>{query.data?.items.map(fold => <tr key={fold.id}><td>{fold.fold_number + 1}</td><td>{partitionLabel(fold.train[0])} → {partitionLabel(fold.train[1])}</td><td>{partitionLabel(fold.validation[0])} → {partitionLabel(fold.validation[1])}</td><td>{partitionLabel(fold.final_out_of_sample_test[0])} → {partitionLabel(fold.final_out_of_sample_test[1])}</td><td>{fold.purge_observations} / {fold.embargo_observations}</td><td>{Number(fold.factor_statistics.spearman_ic).toFixed(4)}</td><td>{fold.coverage}</td></tr>)}</tbody></ReportTable></section>;
 }
 
 export function RobustnessMatrix() {

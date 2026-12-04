@@ -122,19 +122,17 @@ def test_session_invalidation(auth, mutation: str):  # type: ignore[no-untyped-d
             active.revoked_at = utc_now()
         else:
             session.get(NativeCredential, LEGACY_USER_ID).version += 1
-    assert (
-        client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"}).status_code
-        == 401
-    )
+    headers = {"Authorization": f"Bearer {token}"}
+    for endpoint in ("/api/v1/auth/me", "/api/v1/watchlists"):
+        assert client.get(endpoint, headers=headers).status_code == 401
 
 
 @pytest.mark.parametrize("token", ["", "abc", "x" * 43, "x" * 10000, "bad.token.jwt"])
 def test_bad_tokens(auth, token: str):  # type: ignore[no-untyped-def]
     client, _, _ = auth
-    assert (
-        client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"}).status_code
-        == 401
-    )
+    headers = {"Authorization": f"Bearer {token}"}
+    for endpoint in ("/api/v1/auth/me", "/api/v1/watchlists"):
+        assert client.get(endpoint, headers=headers).status_code == 401
 
 
 def test_logout_fresh_verifier_and_password_change(auth, engine: Engine):  # type: ignore[no-untyped-def]

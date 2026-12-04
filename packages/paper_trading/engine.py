@@ -114,6 +114,7 @@ class PaperTradingEngine:
         order = PaperOrder(
             portfolio_id=portfolio.id,
             asset_id=asset.id,
+            originating_decision_id=request.originating_decision_id,
             client_order_id=request.client_order_id,
             side=request.side,
             order_type=request.order_type,

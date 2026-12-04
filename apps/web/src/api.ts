@@ -1,7 +1,7 @@
 import type {
   Asset, AssetPage, Backtest, BacktestPage, BacktestTrade, DataSource, EquityPoint,
   OrderPayload, OrderPreview, PaperFill, PaperOrder, PaperPortfolio, Performance,
-  Position, PricePage, RiskRule, StrategyPage, SystemInfo, Watchlist, ProviderPage,
+  Position, PricePage, RiskRule, StrategyPage, SystemInfo, Watchlist, InvestorIdea, IdeaHistory, ProviderPage,
   ImportJob, ImportJobPage, ImportErrorPage, CorporateActionPage, TradingSessionPage,
   ImportPreview, ImportSchedule, JobEvent, Provider, ProviderStatus, QueueSummary,
   ProviderDiagnostic, ReconciliationReport, WorkerPage,
@@ -22,6 +22,11 @@ import type {
 const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://127.0.0.1:8000";
 let accessToken: string | null = null;
 let workspaceId: string | null = null;
+let ownerAdminGrant: string | null = null;
+
+export function configureOwnerAdmin(grant: string | null) {
+  ownerAdminGrant = grant;
+}
 
 export function configureRequestContext(token: string | null, workspace: string | null) {
   accessToken = token;
@@ -39,6 +44,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const requestToken = accessToken;
   if (requestToken) authHeaders.Authorization = `Bearer ${requestToken}`;
   if (workspaceId) authHeaders["X-Workspace-ID"] = workspaceId;
+  if (ownerAdminGrant) authHeaders["X-MIL-Admin-Grant"] = ownerAdminGrant;
   const response = await fetch(`${BASE_URL}${path}`, {
     ...init,
     credentials: "omit",
@@ -59,6 +65,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  enableOwnerAdmin: () => request<{ grant: string; expires_in: number }>("/api/v1/auth/owner-admin", { method: "POST" }),
+  disableOwnerAdmin: () => request<void>("/api/v1/auth/owner-admin", { method: "DELETE" }),
   login: (login: string, password: string) => request<{ access_token: string; token_type: string }>("/api/v1/auth/login", { method: "POST", body: JSON.stringify({ login, password }) }),
   logout: () => request<void>("/api/v1/auth/logout", { method: "POST" }),
   changePassword: (current: string, next: string) => request<void>("/api/v1/auth/password", { method: "POST", body: JSON.stringify({ current_password: current, new_password: next }) }),
@@ -95,6 +103,11 @@ export const api = {
     request<Watchlist>(`/api/v1/watchlists/${id}/assets`, { method: "POST", body: JSON.stringify({ asset_id: assetId }) }),
   removeAsset: (id: string, symbol: string) =>
     request<Watchlist>(`/api/v1/watchlists/${id}/assets/${encodeURIComponent(symbol)}`, { method: "DELETE" }),
+  ideas: () => request<InvestorIdea[]>("/api/v1/ideas"),
+  idea: (id: string) => request<InvestorIdea>(`/api/v1/ideas/${id}`),
+  createIdea: (payload: Record<string, unknown>) => request<InvestorIdea>("/api/v1/ideas", { method: "POST", body: JSON.stringify(payload) }),
+  updateIdea: (id: string, payload: Record<string, unknown>) => request<InvestorIdea>(`/api/v1/ideas/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
+  ideaHistory: (id: string) => request<IdeaHistory>(`/api/v1/ideas/${id}/history`),
   strategies: () => request<StrategyPage>("/api/v1/strategies?page_size=100"),
   backtests: () => request<BacktestPage>("/api/v1/backtests?page_size=100"),
   backtest: (id: string) => request<Backtest>(`/api/v1/backtests/${id}`),

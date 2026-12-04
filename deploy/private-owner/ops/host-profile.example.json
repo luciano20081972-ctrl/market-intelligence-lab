@@ -1,0 +1,17 @@
+{
+  "current_compose": "/absolute/private/path/to/original/compose.yaml",
+  "current_compose_env": "/absolute/private/path/to/original/compose.env",
+  "current_https_origin": "https://previous-mil.example.invalid:8443",
+  "release_compose_env": "/absolute/private/path/to/owner/compose.env",
+  "database_url_file": "/absolute/protected/path/to/production-database-url",
+  "raw_root": "/absolute/private/path/to/raw-objects",
+  "backup_root": "/absolute/private/path/to/release-backups",
+  "backup_key_file": "/absolute/separate/path/to/operator-recovery-key",
+  "acceptance_file": "/absolute/private/path/to/staging-acceptance.json",
+  "https_origin": "https://mil.example.ts.net:8443",
+  "api_socket_dir": "/var/lib/mil-owner/api",
+  "edge_socket_dir": "/var/lib/mil-owner/edge",
+  "rollback_compose_env": "/absolute/private/path/to/restore/compose.env",
+  "rollback_database_url_file": "/absolute/protected/path/to/restored-database-url",
+  "rollback_raw_root": "/absolute/private/path/to/restored-raw-objects"
+}

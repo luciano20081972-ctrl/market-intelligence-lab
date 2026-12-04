@@ -8,6 +8,7 @@ from alembic.config import Config
 from alembic.script import ScriptDirectory
 from sqlalchemy import CheckConstraint, inspect, text
 
+from packages.core.config import EXPECTED_SCHEMA_REVISION
 from packages.database import models  # noqa: F401
 from packages.database.base import Base
 from packages.database.session import create_database_engine
@@ -19,7 +20,7 @@ def main() -> None:
         with engine.connect() as connection:
             heads = ScriptDirectory.from_config(Config("alembic.ini")).get_heads()
             revisions = list(connection.scalars(text("SELECT version_num FROM alembic_version")))
-            assert heads == revisions == ["a015a0020001"], (heads, revisions)
+            assert heads == revisions == [EXPECTED_SCHEMA_REVISION], (heads, revisions)
             checks = {}
             for table in ("asset_listings", "asset_identifiers", "provider_asset_mappings"):
                 expected = {

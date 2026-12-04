@@ -19,14 +19,15 @@ def build_manifest(
     git_sha: str = "capture-at-deployment",
     image_digests: list[str] | None = None,
     tailscale_state_reference: str = "capture-at-deployment",
+    alembic_revision: str = EXPECTED_SCHEMA_REVISION,
 ) -> dict[str, object]:
     settings = get_settings()
     payload: dict[str, object] = {
         "database_backup_reference": database_reference,
         "object_store_reference": object_reference,
         "application_version": settings.version,
-        "alembic_revision": EXPECTED_SCHEMA_REVISION,
-        "configuration_template_version": "v0.14.1",
+        "alembic_revision": alembic_revision,
+        "configuration_template_version": "v0.16.0",
         "configuration_checksum": configuration_checksum,
         "compose_checksum": compose_checksum,
         "git_sha": git_sha,
@@ -48,6 +49,7 @@ def main() -> int:
     parser.add_argument("--git-sha", default="capture-at-deployment")
     parser.add_argument("--image-digest", action="append", default=[])
     parser.add_argument("--tailscale-state-reference", default="capture-at-deployment")
+    parser.add_argument("--alembic-revision", default=EXPECTED_SCHEMA_REVISION)
     parser.add_argument(
         "--apply", action="store_true", help="Reserved for an approved deployment run"
     )
@@ -68,6 +70,7 @@ def main() -> int:
         git_sha=args.git_sha,
         image_digests=args.image_digest,
         tailscale_state_reference=args.tailscale_state_reference,
+        alembic_revision=args.alembic_revision,
     )
     print(
         json.dumps(

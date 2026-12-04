@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from decimal import Decimal
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -135,6 +136,106 @@ class WatchlistResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
     assets: list[WatchlistAssetResponse]
+
+
+class InvestorIdeaCreate(BaseModel):
+    asset_id: UUID | None = None
+    hypothesis_id: UUID | None = None
+    title: str = Field(min_length=1, max_length=240)
+    thesis: str = Field(min_length=1, max_length=10000)
+    supporting_reasoning: str | None = Field(default=None, max_length=10000)
+    risks: str | None = Field(default=None, max_length=10000)
+    invalidation_condition: str | None = Field(default=None, max_length=10000)
+    horizon: Literal["UNSPECIFIED", "INTRADAY_DAY", "SWING", "LONG_TERM"] = "UNSPECIFIED"
+    lifecycle: Literal["DRAFT", "RESEARCHING", "READY_TO_TEST", "DECIDED", "CLOSED"] = "DRAFT"
+    decision: Literal["UNDECIDED", "TRADE", "NO_TRADE"] = "UNDECIDED"
+
+
+class InvestorIdeaUpdate(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=240)
+    thesis: str | None = Field(default=None, min_length=1, max_length=10000)
+    supporting_reasoning: str | None = Field(default=None, max_length=10000)
+    risks: str | None = Field(default=None, max_length=10000)
+    invalidation_condition: str | None = Field(default=None, max_length=10000)
+    horizon: Literal["UNSPECIFIED", "INTRADAY_DAY", "SWING", "LONG_TERM"] | None = None
+    lifecycle: Literal["DRAFT", "RESEARCHING", "READY_TO_TEST", "DECIDED", "CLOSED"] | None = None
+    decision: Literal["UNDECIDED", "TRADE", "NO_TRADE"] | None = None
+
+
+class InvestorIdeaEvidenceCreate(BaseModel):
+    evidence_id: UUID
+    relationship: Literal["SUPPORTING", "CONTRADICTING", "CONSIDERED"] = "CONSIDERED"
+
+
+class InvestorIdeaDecisionRecordResponse(BaseModel):
+    id: UUID
+    decision: str
+    decision_context: dict[str, Any]
+    recorded_at: datetime
+
+
+class InvestorIdeaEvidenceResponse(BaseModel):
+    id: UUID
+    evidence_id: UUID
+    relationship: str
+    created_at: datetime
+
+
+class InvestorIdeaPaperOutcomeResponse(BaseModel):
+    order_id: UUID
+    portfolio_id: UUID
+    portfolio_name: str
+    decision_id: UUID
+    execution_decision: str
+    execution_recorded_at: datetime
+    decision_context: dict[str, Any]
+    symbol: str
+    side: str
+    requested_quantity: Decimal
+    order_status: str
+    submitted_at: datetime
+    cancelled_at: datetime | None
+    rejection_reason: str | None
+    filled_quantity: Decimal
+    average_fill_price: Decimal | None
+    last_filled_at: datetime | None
+    current_position_status: str
+    current_position_quantity: Decimal | None
+    current_position_average_cost: Decimal | None
+    current_position_mark_price: Decimal | None
+    current_position_realized_pnl: Decimal | None
+    current_position_unrealized_pnl: Decimal | None
+    attributable_realized_pnl: Decimal | None = None
+    attributable_unrealized_pnl: Decimal | None = None
+    attributable_total_pnl: Decimal | None = None
+    attribution_status: str
+
+
+class InvestorIdeaHistoryResponse(BaseModel):
+    decisions: list[InvestorIdeaDecisionRecordResponse]
+    evidence: list[InvestorIdeaEvidenceResponse]
+    backtest_ids: list[UUID]
+    paper_order_ids: list[UUID]
+    paper_outcomes: list[InvestorIdeaPaperOutcomeResponse]
+
+
+class InvestorIdeaResponse(BaseModel):
+    id: UUID
+    asset_id: UUID | None
+    asset_symbol: str | None
+    asset_name: str | None
+    hypothesis_id: UUID | None
+    title: str
+    thesis: str
+    supporting_reasoning: str | None
+    risks: str | None
+    invalidation_condition: str | None
+    horizon: str
+    lifecycle: str
+    decision: str
+    decided_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
 
 
 class DataSourceResponse(BaseModel):

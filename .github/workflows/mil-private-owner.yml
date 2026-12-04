@@ -1,0 +1,81 @@
+name: MIL private owner release
+
+on:
+  pull_request:
+    paths:
+      - "apps/api/**"
+      - "apps/web/**"
+      - "deploy/**"
+      - "packages/auth/**"
+      - "packages/core/config.py"
+      - "scripts/container_start.py"
+      - "scripts/tailnet_owner_health.py"
+      - "tests/test_tailnet_owner.py"
+      - ".github/workflows/mil-private-owner.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  owner-ingress-recovery:
+    name: Exact-head owner ingress and encrypted PostgreSQL 18 rehearsal
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # The base check lets other open PRs continue using their existing workflows.
+    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'control/mil-private-owner-release-01'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Build the release from the reviewed source
+        run: bash deploy/private-owner/assemble.sh "$RUNNER_TEMP/mil-owner-bundle"
+      - name: Exercise disposable recovery and private ingress
+        run: |
+          set -o pipefail
+          sudo swapoff -a
+          bash "$RUNNER_TEMP/mil-owner-bundle/ops/run.sh" stage |& tee "$RUNNER_TEMP/owner-stage.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: owner-ingress-recovery
+          path: |
+            ${{ runner.temp }}/mil-owner-bundle/Release.json
+            ${{ runner.temp }}/owner-stage.log
+
+  owner-browser-accessibility:
+    name: Exact-head owner browser and accessibility checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'control/mil-private-owner-release-01'
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - uses: pnpm/action-setup@v4
+        with: { version: 11.9.0, run_install: false }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - name: Fetch the pinned, test-only axe script
+        run: |
+          set -o pipefail
+          curl --fail --silent --show-error https://registry.npmjs.org/axe-core/-/axe-core-4.12.0.tgz |
+            tar -xzO package/axe.min.js > "$RUNNER_TEMP/mil-axe.min.js"
+          printf 'a0afc408abecbe06ff7675033e7ea2c4046618162167aaa4ce1030b10963dece  %s\n' "$RUNNER_TEMP/mil-axe.min.js" | sha256sum --check --strict
+      - name: Test owner navigation, keyboard controls and contrast in both themes
+        env:
+          MIL_AXE_SCRIPT: ${{ runner.temp }}/mil-axe.min.js
+        run: pnpm exec playwright test --config playwright.owner.config.ts --reporter=line,github
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: owner-browser-accessibility
+          path: apps/web/test-results

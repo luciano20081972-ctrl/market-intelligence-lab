@@ -16,11 +16,13 @@ from apps.api.schemas_sprint2 import (
 from packages.backtesting.service import run_backtest
 from packages.backtesting.types import BacktestConfig
 from packages.database.models import (
+    Asset,
     BacktestDailySnapshot,
     BacktestReproducibilityManifest,
     BacktestRun,
     BacktestTrade,
     BacktestValidationReport,
+    InvestorIdea,
     StrategyVersion,
 )
 from packages.provenance import record_audit_event
@@ -41,6 +43,7 @@ def _summary(run: BacktestRun) -> BacktestSummaryResponse:
     return BacktestSummaryResponse(
         id=run.id,
         strategy_version_id=run.strategy_version_id,
+        originating_idea_id=run.originating_idea_id,
         strategy_name=strategy.name,
         strategy_type=strategy.strategy_type,
         status=run.status,
@@ -76,6 +79,19 @@ def create_backtest(
     version = session.get(StrategyVersion, payload.strategy_version_id)
     if version is None:
         raise HTTPException(status_code=404, detail="Strategy version was not found")
+    originating_idea_id = None
+    if payload.originating_idea_id is not None:
+        idea = session.scalar(
+            select(InvestorIdea).where(InvestorIdea.id == payload.originating_idea_id)
+        )
+        if idea is None:
+            raise HTTPException(status_code=404, detail="Idea was not found")
+        asset = session.get(Asset, idea.asset_id) if idea.asset_id else None
+        if asset is None or asset.symbol not in payload.symbols:
+            raise HTTPException(
+                status_code=422, detail="Idea asset must be in the backtest universe"
+            )
+        originating_idea_id = idea.id
     try:
         parameters = validate_strategy_parameters(
             version.strategy.strategy_type, payload.parameters or version.parameters
@@ -103,6 +119,7 @@ def create_backtest(
             start_time=payload.start_time,
             end_time=payload.end_time,
             settings=request.app.state.settings,
+            originating_idea_id=originating_idea_id,
         )
         record_audit_event(
             session,

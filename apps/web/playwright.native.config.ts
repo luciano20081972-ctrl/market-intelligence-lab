@@ -7,7 +7,9 @@ export default defineConfig({
   reporter: "list",
   use: {
     baseURL: process.env.MIL_E2E_URL,
-    channel: "chrome",
+    ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE
+      ? { launchOptions: { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE } }
+      : { channel: "chrome" }),
     trace: "off",
     screenshot: "off",
     video: "off",

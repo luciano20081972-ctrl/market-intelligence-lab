@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Route, Routes } from "react-router";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 import { Layout } from "./components/Layout";
 import { AssetDetail } from "./pages/AssetDetail";
 import { AssetExplorer } from "./pages/AssetExplorer";
@@ -25,7 +25,7 @@ import { SimulatedOrderTicket } from "./pages/SimulatedOrderTicket";
 import { StrategyLab } from "./pages/StrategyLab";
 import { SystemStatus } from "./pages/SystemStatus";
 import { Watchlists } from "./pages/Watchlists";
-import { AuthProvider, ProtectedRoute } from "./auth";
+import { AuthProvider, ProtectedRoute, tailnetOwnerMode } from "./auth";
 import { queryClient } from "./queryClient";
 import { SignIn } from "./pages/SignIn";
 import { PasswordReset } from "./pages/PasswordReset";
@@ -50,6 +50,9 @@ import { WorldDataSourceDetail } from "./pages/WorldDataSourceDetail";
 import { DataManifests, DataManifestDetail } from "./pages/DataManifests";
 import { MacroExplorer } from "./pages/MacroExplorer";
 import { EnergyExplorer } from "./pages/EnergyExplorer";
+import { IdeaDetail, Ideas } from "./pages/Ideas";
+import { TestHub } from "./pages/TestHub";
+import { Advanced } from "./pages/Advanced";
 import { CompanyDriverProfile } from "./pages/CompanyDriverProfile";
 import { DataRelevance } from "./pages/DataRelevance";
 import { EconomicGraphExplorer } from "./pages/EconomicGraphExplorer";
@@ -104,10 +107,16 @@ export { queryClient };
 
 export function App() {
   return <QueryClientProvider client={queryClient}><BrowserRouter><AuthProvider><Routes>
-    <Route path="sign-in" element={<SignIn />} />
-    <Route path="reset-password" element={<PasswordReset />} />
+    <Route path="sign-in" element={tailnetOwnerMode ? <Navigate to="/" replace /> : <SignIn />} />
+    <Route path="reset-password" element={tailnetOwnerMode ? <Navigate to="/" replace /> : <PasswordReset />} />
     <Route element={<ProtectedRoute />}><Route element={<Layout />}>
       <Route index element={<Overview />} />
+      <Route path="explore" element={<AssetExplorer />} />
+      <Route path="ideas" element={<Ideas />} />
+      <Route path="ideas/:id" element={<IdeaDetail />} />
+      <Route path="test" element={<TestHub />} />
+      <Route path="paper-trading" element={<PaperPortfolios />} />
+      <Route path="advanced" element={<Advanced />} />
       <Route path="watchlists" element={<Watchlists />} />
       <Route path="assets" element={<AssetExplorer />} />
       <Route path="assets/:symbol" element={<AssetDetail />} />

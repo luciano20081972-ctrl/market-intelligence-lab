@@ -1,0 +1,18 @@
+# Design references
+
+Reference requests were made from the Cloud environment. The design-site host requests below returned a proxy denial. Official repository sources were independently fetched on the permitted GitHub raw host and inspected. These sources informed decisions. The workbench contains original code and existing MIL branding.
+
+## Inspected official sources
+
+| Reference | Lesson applied |
+| --- | --- |
+| Carbon Structured List component source | Use labeled, aligned structures for comparison. MIL's asset explorer and price ledger use native row and column headers, a caption, a labeled overflow region, and consistent numeric alignment. [Public guide](https://carbondesignsystem.com/) · [Inspected source](https://raw.githubusercontent.com/carbon-design-system/carbon/main/packages/react/src/components/StructuredList/StructuredList.tsx) |
+| U.S. Web Design System skip navigation style | Keep skip navigation visually quiet while making it visible on keyboard focus. MIL puts this link before the workbench rail. [Public guide](https://designsystem.digital.gov/) · [Inspected source](https://raw.githubusercontent.com/uswds/uswds/develop/packages/usa-skipnav/src/styles/_usa-skipnav.scss) |
+| GOV.UK skip-link template | Use a real anchor with a human-readable action. MIL uses a named main landmark target and moves focus to it. [Public guide](https://design-system.service.gov.uk/) · [Inspected source](https://raw.githubusercontent.com/alphagov/govuk-frontend/main/packages/govuk-frontend/src/govuk/components/skip-link/template.njk) |
+| W3C focus and contrast guidance | Make focus visible in both themes and against the dark rail. Check normal text at 4.5:1, large text at 3:1, and applicable controls and data marks at 3:1. Keep the focused control unoccluded and confine horizontal scrolling to specific data regions at 320 CSS pixels. [WCAG 2.2](https://www.w3.org/TR/WCAG22/) · [Focus source](https://raw.githubusercontent.com/w3c/wcag/main/understanding/22/focus-appearance.html) · [Contrast source](https://raw.githubusercontent.com/w3c/wcag/main/understanding/20/contrast-minimum.html) · [Non-text contrast](https://raw.githubusercontent.com/w3c/wcag/main/understanding/21/non-text-contrast.html) · [Reflow](https://raw.githubusercontent.com/w3c/wcag/main/understanding/21/reflow.html) · [Focus not obscured](https://raw.githubusercontent.com/w3c/wcag/main/understanding/22/focus-not-obscured-minimum.html) |
+| Playwright accessibility testing docs | Combine axe scans with specific keyboard, state, and responsive assertions. Record manual gaps that a scan cannot establish. [Public docs](https://playwright.dev/docs/accessibility-testing) · [Inspected source](https://raw.githubusercontent.com/microsoft/playwright/main/docs/src/accessibility-testing-js.md) |
+
+## Sites inaccessible from Cloud
+
+- Atlassian Design System and Nielsen Norman Group usability heuristics. The implementation uses familiar controls, visible status, and recovery actions based on the repository's observed flows. Direct observation of these sites is pending. [Atlassian](https://atlassian.design/) · [Nielsen Norman Group](https://www.nngroup.com/articles/ten-usability-heuristics/)
+- TradingView, Koyfin, and Finviz. Live reference interfaces were unavailable. The review hypothesis is tools organized around search and watchlists, with detailed quote history and evidence opened on demand. MIL implements this using its own existing capabilities and route inventory. Validate comparison-site observations during independent design review. [TradingView](https://www.tradingview.com/symbols/NASDAQ-AAPL/) · [Koyfin](https://www.koyfin.com/) · [Finviz](https://finviz.com/quote.ashx?t=AAPL)

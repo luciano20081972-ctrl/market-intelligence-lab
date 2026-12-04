@@ -9,6 +9,8 @@ SENSITIVE_KEYS = {
     "authorization",
     "cookie",
     "set-cookie",
+    "x-mil-admin-grant",
+    "tailscale-user-login",
     "password",
     "current_password",
     "new_password",

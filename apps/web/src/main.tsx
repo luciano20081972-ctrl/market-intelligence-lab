@@ -18,7 +18,7 @@ if (sentryDsn) {
         delete event.request.data;
         if (event.request.headers) {
           for (const key of Object.keys(event.request.headers)) {
-            if (["authorization", "cookie", "set-cookie"].includes(key.toLowerCase())) {
+            if (["authorization", "cookie", "set-cookie", "x-mil-admin-grant", "tailscale-user-login"].includes(key.toLowerCase())) {
               event.request.headers[key] = "[Filtered]";
             }
           }

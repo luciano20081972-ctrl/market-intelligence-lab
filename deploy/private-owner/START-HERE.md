@@ -1,0 +1,92 @@
+# MIL private owner release
+
+The package is a Control Protocol v1 review candidate. Review the exact commit, tree, migration revisions, and image IDs in `Release.json`. Independent reviewers record acceptance for those images in a private receipt. The owner separately approves a site and a change window. The launcher checks for both attestations. Keep the receipt and all site configuration outside the release directory.
+
+## Validate and inspect from Windows
+
+Use PowerShell 7.2 or newer and the existing OpenSSH alias for VM 100. Extract the bundle to a new directory. Replace example paths, the alias, and the Serve origin with private site values.
+
+```powershell
+pwsh -NoProfile -File .\Invoke-MILRelease.ps1
+pwsh -NoProfile -File .\Invoke-MILRelease.ps1 -Mode Preflight -SshHost vm100
+```
+
+Validation checks the package manifest, and preflight only reads host state. Add `-OwnerOrigin 'https://<vm>.<tailnet>.ts.net:8443' -EdgeSocketPath '/var/lib/mil-owner/edge/web.sock'` when a proposed Serve route exists. Add `-Snapshot '/absolute/path/to/existing/recovery-checkpoint'` to check ciphertext hashes, recorded preservation/rehearsal fingerprints and prior image availability. Missing evidence produces an incomplete result. The preflight expects the native PostgreSQL 18 primary at `f01700000001`, observes five MIL containers, and reports storage. Use `-ExpectedRevision f01800000001` for post-cutover checks. An off-host, independently verified key and working restore remain separate acceptance items.
+
+## Stage and independently accept
+
+Place the exact extracted bundle at the reviewed remote path on a disposable Linux x86-64 Docker host. Provide Docker Compose 2.24.4 or newer, GnuPG, jq, and the PostgreSQL toolbox pinned by `Release.json`. The rehearsal uses temporary memory. Stage requires disabled host swap on the disposable host.
+
+```powershell
+pwsh -NoProfile -File .\Invoke-MILRelease.ps1 -Mode Stage -SshHost staging-alias -RemoteReleaseRoot /srv/mil/review
+```
+
+Stage uses generated fixtures on internal networks, publishes no ports, and uses a disposable recovery key. It encrypts PostgreSQL and raw-object backups, decrypts and restores into a network-isolated temporary PostgreSQL database, upgrades `f01700000001` to `f01800000001`, checks schema drift and row fingerprints, and rejects corrupted ciphertext. The staged application exercises the two Unix sockets, rejects an unauthorized owner claim, gives the approved fixture profile scoped access, and verifies scheduler, worker and operations activity. Staging does not contact a broker or activate real-provider data.
+
+Have the independent evaluator exercise the accepted images in an approved private staging tailnet:
+
+1. Open a deep research URL from the authorized Windows PC and physical iPhone. Confirm automatic recognition, preserved navigation and workspace selection, and the absence of password forms.
+2. Use Tab and Enter to activate and deactivate Administrator mode. Confirm normal research, watchlist, idea and portfolio access outside the mode, and privileged controls through existing membership rules inside it. Refresh and verify elevation clears. Verify the portfolios remain simulation-only.
+3. From a non-owner tailnet device and from outside the tailnet, check both the HTML route and the API route. Both must deny access. Repeat from the non-owner device with a client-supplied owner login header. Test the previous public MIL URL and check the API and web have no network listeners available to another container or Caddy.
+4. Verify native-account and workspace authorization negatives, including disabled profile and existing role boundaries. Confirm keyboard focus, mobile reflow, readable light and dark controls, and the visible active/inactive admin state.
+5. Rehearse rollback on separate disposable PostgreSQL 18 and raw-object targets. Record independent acceptance of the exact images before asking for an owner deployment window.
+
+## Configure the approved host
+
+Use private files based on `ops/host-profile.example.json` and `ops/acceptance.example.json`. Preserve the previous Compose file, its protected configuration, the old edge routing details and the five previous image IDs. On the approved production host, use root-owned mode 0700 for `/var/lib/mil-owner` and two child directories named `api` and `edge` of mode 0700 owned by UID and GID 10001. The host operator must have authorized access to Docker and this private path. Other services and users must have no access to the sockets.
+
+Configure **private Tailscale Serve** on the chosen HTTPS port, restricted to the owner's user or approved devices by the tailnet grant. Use an installed version with Unix HTTP targets (verified in the Tailscale v1.94 source). After separate permission for infrastructure configuration, have the host operator point the single root handler at:
+
+```bash
+sudo tailscale serve --bg --https=8443 unix:/var/lib/mil-owner/edge/web.sock
+```
+
+Ensure the approved endpoint has Funnel disabled. Serve sets the owner identity headers and strips matching client-supplied names. The private socket is the trust boundary. Keep the app off public Caddy and Funnel routes. Caddy can continue serving unrelated workloads. Review prior MIL routes so that public requests to the old MIL endpoint fail closed and record how to restore the former routing if rollback is approved.
+
+Set `MIL_OWNER_API_SOCKET_DIR` and `MIL_OWNER_EDGE_SOCKET_DIR` in the release Compose interpolation file alongside the image tag and existing secret/raw/backup file references. In the protected application environment set:
+
+- `MIL_AUTH_MODE=tailnet-owner`, `MIL_ENVIRONMENT=production`, `MIL_SEED_DEMO_DATA=false`, `MIL_EXPECTED_SCHEMA_REVISION=f01800000001`, and `MIL_GIT_SHA` from the release manifest.
+- The owner's exact Tailscale login as `MIL_TAILNET_OWNER_LOGIN` and the confirmed, enabled **existing** MIL profile UUID as `MIL_TAILNET_OWNER_USER_ID`. Verify the historical data and workspace ownership against that UUID. The application never creates a profile or links by email.
+- Preserve existing database, raw and backup mounts and scheduling decisions. Set the trusted hosts and exact HTTPS origin as shown below.
+
+### Tailscale Serve over Unix sockets
+
+For an approved endpoint at `https://mil.example.ts.net:8443`, set the following in the protected application environment file and replace `mil.example.ts.net` with the site's Tailscale hostname.
+
+```dotenv
+MIL_TRUSTED_HOSTS=["mil.example.ts.net","localhost","mil-internal"]
+MIL_AUTH_ALLOWED_ORIGINS=["https://mil.example.ts.net:8443"]
+MIL_CORS_ORIGINS=["https://mil.example.ts.net:8443"]
+```
+
+Tailscale Serve 1.104.7 terminates HTTPS and sends `Host: localhost` on the Unix HTTP hop. It sends the external authority in `X-Forwarded-Host`. Nginx forwards the request host to the API, so the trusted-host list needs the explicit `localhost` entry. Keep `mil-internal` for the API readiness probe and the port in the exact external origin. The API checks the owner identity and uses the request's `Origin` for writes. Forwarded host headers cannot supply either one. [Tailscale Serve 1.104.7 source](https://github.com/tailscale/tailscale/blob/cbc74fe48ef1b1649f69a4d9a602319427e25102/ipn/ipnlocal/serve.go#L1006-L1013)
+
+Apply this configuration to an approved staging site using the existing owner images. On port 8443, open a research deep link and activate and revoke administrator mode from the authorized device. Confirm that requests from an unauthorized device are denied. The compatibility correction only changes site configuration and can be reviewed directly from this guide.
+
+Administrator mode applies the existing roles for up to ten minutes. One grant is active across the installation. A new grant cancels the previous one. Changing the mode never assigns workspace membership or expands a viewer's permissions. The API uses one worker and listens only on the private Unix socket. The web container has no external network interface. The owner profile, native credentials, and existing sessions remain in the database for recovery. Owner mode accepts the Tailscale identity on each request and has no password or bearer-token fallback.
+
+## Backup, rehearsed upgrade and approved deployment
+
+Set a GnuPG AES256 recovery passphrase outside the source, raw data and snapshots. The operator-owned regular file must be mode 0600 and contain a high-entropy key generated and escrowed through the approved private process. Verify the recovery key is available to the recovery operator independently. Do not paste it into GitHub, chat or a PowerShell command.
+
+Confirm no host swap on the approved server during rehearsal, enough available memory for at least twice the database size plus 512 MiB, and enough backup disk for at least the database plus raw object storage and headroom. The runner refuses to quiesce writers when these checks fail. Use the owner-approved host procedure to pause writers outside the five MIL containers. Keep the prior protected Compose and database files available.
+
+Only after independent acceptance and the separate owner change-window approval, invoke:
+
+```powershell
+pwsh -NoProfile -File .\Invoke-MILRelease.ps1 -Mode Deploy -SshHost vm100 -RemoteReleaseRoot /srv/mil/release -Profile /srv/mil/private/owner-profile.json -ApprovedCommit '<exact commit from Release.json>' -ApprovalRef '<owner-approved change ID>'
+```
+
+The launcher validates images and configuration, then quiesces the five roles. PostgreSQL and raw files stream directly into AES256 ciphertext. The launcher compares fingerprints after decrypting into memory-only PostgreSQL, then migrates the restored copy to `f01800000001` and checks the retained rows before upgrading the primary. The rehearsal uses an isolated PostgreSQL role to qualify schema and data. It does not impersonate production database grants. Record the protected backup location, checksum, prior images and migration result. Verify native-account data retention, tailnet recognition, research, ideas and provenance, scheduled jobs, and the private route on both devices after the approved switch.
+
+## Rollback
+
+Stop on a failed or unexpected migration, backup, fingerprint, permission or health check. A failure after the old roles stop leaves the affected writers paused. Preserve the checkpoint and any failed database for diagnosis.
+
+With separate authorization, prepare an empty PostgreSQL 18 recovery database with a different name and a disjoint raw-object directory. Use the verified encrypted checkpoint and the pinned previous images. The runner verifies the recorded old revision and the previously recorded image IDs, validates ciphertext before restoration, restores or compares the separate targets, and then activates the previous roles. Restore the previous approved edge routing through its change record. Never attach the old image to the migrated database or stamp or downgrade `f01800000001`.
+
+```powershell
+pwsh -NoProfile -File .\Invoke-MILRelease.ps1 -Mode Rollback -SshHost vm100 -RemoteReleaseRoot /srv/mil/release -Profile /srv/mil/private/owner-profile.json -Snapshot /srv/mil/backups/<checkpoint> -ApprovedCommit '<exact commit from Release.json>' -ApprovalRef '<separate rollback approval ID>'
+```
+
+[Tailscale private Serve and trusted identity header implementation](https://github.com/tailscale/tailscale/blob/v1.94.0/ipn/ipnlocal/serve.go)

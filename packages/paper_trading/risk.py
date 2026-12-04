@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import UTC, date, timedelta
 from decimal import Decimal
 
 from sqlalchemy import func, select
@@ -158,11 +158,15 @@ def evaluate_risk(
             )
     trade_limit = rules.get("maximum_daily_trade_count")
     if trade_limit is not None:
+        day_start = bar.event_time.astimezone(UTC).replace(
+            hour=0, minute=0, second=0, microsecond=0
+        )
         fills_today = (
             session.scalar(
                 select(func.count(PaperFill.id)).where(
                     PaperFill.portfolio_id == portfolio.id,
-                    func.date(PaperFill.filled_at) == bar.event_time.date().isoformat(),
+                    PaperFill.filled_at >= day_start,
+                    PaperFill.filled_at < day_start + timedelta(days=1),
                 )
             )
             or 0

@@ -70,6 +70,27 @@ export interface Watchlist {
   assets: WatchlistAsset[];
 }
 
+export interface InvestorIdea {
+  id: string; asset_id: string | null; asset_symbol: string | null; asset_name: string | null;
+  hypothesis_id: string | null; title: string; thesis: string; supporting_reasoning: string | null;
+  risks: string | null; invalidation_condition: string | null; horizon: string; lifecycle: string;
+  decision: "UNDECIDED" | "TRADE" | "NO_TRADE"; decided_at: string | null; created_at: string; updated_at: string;
+}
+
+export interface IdeaDecisionRecord { id: string; decision: string; decision_context: Record<string, string | null>; recorded_at: string; }
+export interface IdeaEvidence { id: string; evidence_id: string; relationship: string; created_at: string; }
+export interface IdeaPaperOutcome {
+  order_id: string; portfolio_id: string; portfolio_name: string; decision_id: string; execution_decision: string;
+  execution_recorded_at: string; decision_context: Record<string, string | null>; symbol: string; side: string; requested_quantity: string; order_status: string;
+  submitted_at: string; cancelled_at: string | null; rejection_reason: string | null; filled_quantity: string;
+  average_fill_price: string | null; last_filled_at: string | null; current_position_status: string;
+  current_position_quantity: string | null; current_position_average_cost: string | null;
+  current_position_mark_price: string | null; current_position_realized_pnl: string | null;
+  current_position_unrealized_pnl: string | null; attributable_realized_pnl: string | null;
+  attributable_unrealized_pnl: string | null; attributable_total_pnl: string | null; attribution_status: string;
+}
+export interface IdeaHistory { decisions: IdeaDecisionRecord[]; evidence: IdeaEvidence[]; backtest_ids: string[]; paper_order_ids: string[]; paper_outcomes: IdeaPaperOutcome[]; }
+
 export interface SystemInfo {
   app_name: string;
   version: string;
@@ -106,7 +127,7 @@ export interface Strategy {
 export interface StrategyPage { items: Strategy[]; page: number; page_size: number; total: number }
 
 export interface Backtest {
-  id: string; strategy_version_id: string; strategy_name: string; strategy_type: string;
+  id: string; strategy_version_id: string; originating_idea_id?: string | null; strategy_name: string; strategy_type: string;
   status: string; asset_symbols: string[]; benchmark_symbol: string; start_time: string;
   end_time: string; initial_cash: string; final_equity: string; cash_balance: string;
   metrics: Record<string, number | string>; strategy_configuration: Record<string, unknown>;
@@ -139,14 +160,14 @@ export interface PaperPortfolio {
   updated_at: string; warning: string;
 }
 export interface PaperOrder {
-  id: string; client_order_id: string; symbol: string; side: string; order_type: string;
+  id: string; client_order_id: string; originating_decision_id?: string | null; symbol: string; side: string; order_type: string;
   quantity: string; limit_price: string | null; stop_price: string | null; status: string;
   is_triggered: boolean; rejection_reason: string | null; estimated_value: string | null;
   estimated_fees: string | null; submitted_at: string; cancelled_at: string | null;
   idempotent_replay: boolean;
 }
 export interface OrderPayload {
-  client_order_id: string; symbol: string; side: "buy" | "sell";
+  client_order_id: string; originating_decision_id?: string; symbol: string; side: "buy" | "sell";
   order_type: "market" | "limit" | "stop" | "stop_limit"; quantity: string;
   limit_price?: string; stop_price?: string;
 }

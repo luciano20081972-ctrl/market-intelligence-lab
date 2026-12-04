@@ -1,0 +1,13 @@
+{
+  "commit": "",
+  "api_image_id": "",
+  "web_image_id": "",
+  "independent_acceptance": false,
+  "staging_passed": false,
+  "desktop_passed": false,
+  "physical_iphone_passed": false,
+  "tailnet_owner_only_passed": false,
+  "spoof_and_bypass_denied": false,
+  "prior_public_mil_route_denied": false,
+  "rollback_rehearsed": false
+}
