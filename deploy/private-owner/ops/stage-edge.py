@@ -90,6 +90,8 @@ def main():
     assert expect("/status", 200, OWNER).startswith(b"<!doctype html>")
     metadata = json.loads(expect("/health/deployment", 200, OWNER))
     assert metadata["git_sha"] == sys.argv[1]
+    assert metadata["alembic_revision"] == sys.argv[2]
+    print("Replacement web container returned healthy JSON and exact deployment metadata.")
     assert any(
         idea["title"] == "Release staging fixture"
         for idea in json.loads(expect("/api/v1/ideas", 200, OWNER))
