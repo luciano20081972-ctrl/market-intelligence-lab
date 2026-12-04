@@ -47,7 +47,21 @@ Set `MIL_OWNER_API_SOCKET_DIR` and `MIL_OWNER_EDGE_SOCKET_DIR` in the release Co
 
 - `MIL_AUTH_MODE=tailnet-owner`, `MIL_ENVIRONMENT=production`, `MIL_SEED_DEMO_DATA=false`, `MIL_EXPECTED_SCHEMA_REVISION=f01800000001`, and `MIL_GIT_SHA` from the release manifest.
 - The owner's exact Tailscale login as `MIL_TAILNET_OWNER_LOGIN` and the confirmed, enabled **existing** MIL profile UUID as `MIL_TAILNET_OWNER_USER_ID`. Verify the historical data and workspace ownership against that UUID. The application never creates a profile or links by email.
-- `MIL_AUTH_ALLOWED_ORIGINS` and `MIL_CORS_ORIGINS` to a JSON array containing only the approved HTTPS Tailscale origin, including the port when nonstandard. Set `MIL_TRUSTED_HOSTS` to the Tailscale hostname and `mil-internal`. Preserve existing database, raw and backup mounts and scheduling decisions.
+- Preserve existing database, raw and backup mounts and scheduling decisions. Set the trusted hosts and exact HTTPS origin as shown below.
+
+### Tailscale Serve over Unix sockets
+
+For an approved endpoint at `https://mil.example.ts.net:8443`, set the following in the protected application environment file and replace `mil.example.ts.net` with the site's Tailscale hostname.
+
+```dotenv
+MIL_TRUSTED_HOSTS=["mil.example.ts.net","localhost","mil-internal"]
+MIL_AUTH_ALLOWED_ORIGINS=["https://mil.example.ts.net:8443"]
+MIL_CORS_ORIGINS=["https://mil.example.ts.net:8443"]
+```
+
+Tailscale Serve 1.104.7 terminates HTTPS and sends `Host: localhost` on the Unix HTTP hop. It sends the external authority in `X-Forwarded-Host`. Nginx forwards the request host to the API, so the trusted-host list needs the explicit `localhost` entry. Keep `mil-internal` for the API readiness probe and the port in the exact external origin. The API checks the owner identity and uses the request's `Origin` for writes. Forwarded host headers cannot supply either one. [Tailscale Serve 1.104.7 source](https://github.com/tailscale/tailscale/blob/cbc74fe48ef1b1649f69a4d9a602319427e25102/ipn/ipnlocal/serve.go#L1006-L1013)
+
+Apply this configuration to an approved staging site using the existing owner images. On port 8443, open a research deep link and activate and revoke administrator mode from the authorized device. Confirm that requests from an unauthorized device are denied. The compatibility correction only changes site configuration and can be reviewed directly from this guide.
 
 Administrator mode applies the existing roles for up to ten minutes. One grant is active across the installation. A new grant cancels the previous one. Changing the mode never assigns workspace membership or expands a viewer's permissions. The API uses one worker and listens only on the private Unix socket. The web container has no external network interface. The owner profile, native credentials, and existing sessions remain in the database for recovery. Owner mode accepts the Tailscale identity on each request and has no password or bearer-token fallback.
 

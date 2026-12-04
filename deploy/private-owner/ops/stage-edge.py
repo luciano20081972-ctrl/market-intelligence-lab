@@ -5,7 +5,8 @@ import json
 import socket
 import sys
 
-ORIGIN = "https://mil-stage.example.ts.net"
+AUTHORITY = "mil-stage.example.ts.net:8443"
+ORIGIN = f"https://{AUTHORITY}"
 OWNER = {"Tailscale-User-Login": "fixture@example.invalid"}
 MUTATION = {**OWNER, "Origin": ORIGIN}
 SOCKET = "/run/mil-edge/web.sock"
@@ -19,9 +20,16 @@ class UnixHTTPConnection(http.client.HTTPConnection):
 
 
 def request(path, headers=None, method="GET", payload=None):
-    connection = UnixHTTPConnection("mil-stage.example.ts.net", timeout=5)
+    connection = UnixHTTPConnection("localhost", timeout=5)
     try:
-        request_headers = {"Content-Type": "application/json", **(headers or {})}
+        # Tailscale Serve terminates TLS and uses the Unix target's host on this hop.
+        request_headers = {
+            "Host": "localhost",
+            "X-Forwarded-Host": AUTHORITY,
+            "X-Forwarded-Proto": "https",
+            "Content-Type": "application/json",
+            **(headers or {}),
+        }
         body = json.dumps(payload) if payload is not None else None
         connection.request(method, path, body=body, headers=request_headers)
         response = connection.getresponse()
@@ -36,7 +44,40 @@ def expect(path, status, headers=None, method="GET", payload=None):
     return body
 
 
+def expect_duplicate_header_rejected(name, value, status):
+    connection = UnixHTTPConnection("localhost", timeout=5)
+    try:
+        connection.putrequest("GET", "/api/v1/auth/me", skip_host=True)
+        connection.putheader("Host", "localhost")
+        connection.putheader("X-Forwarded-Host", AUTHORITY)
+        connection.putheader("X-Forwarded-Proto", "https")
+        connection.putheader("Tailscale-User-Login", OWNER["Tailscale-User-Login"])
+        connection.putheader(name, value)
+        connection.endheaders()
+        response = connection.getresponse()
+        assert response.status == status, (name, response.status, status)
+    finally:
+        connection.close()
+
+
 def main():
+    # Put the original failure before the static authorizer's secondary error.
+    identity = json.loads(expect("/api/v1/auth/me", 200, OWNER))
+    assert identity["provider"] == "tailscale"
+    expect("/api/v1/auth/me", 200, {**OWNER, "Host": AUTHORITY})
+    expect("/api/v1/auth/me", 400, {**OWNER, "Host": "foreign.example"})
+    expect("/api/v1/auth/me", 400, {**OWNER, "Host": "localhost/invalid"})
+    expect_duplicate_header_rejected("Host", AUTHORITY, 400)
+    expect_duplicate_header_rejected("Tailscale-User-Login", OWNER["Tailscale-User-Login"], 401)
+
+    # Forwarded authority cannot substitute for a trusted Host, owner identity or Origin.
+    forwarded = {"X-Forwarded-Host": "foreign.example, invalid host", "X-Forwarded-Proto": "http"}
+    expect("/api/v1/auth/me", 200, {**OWNER, **forwarded})
+    expect("/api/v1/auth/me", 401, forwarded)
+    expect("/api/v1/auth/owner-admin", 403, {**OWNER, **forwarded}, "POST")
+    for origin in ("https://mil-stage.example.ts.net", "https://mil-stage.example.ts.net:8444"):
+        expect("/api/v1/auth/owner-admin", 403, {**OWNER, "Origin": origin}, "POST")
+    expect("/api/v1/auth/owner-admin", 403, {**OWNER, "Origin": "https://localhost"}, "POST")
     for path in ("/", "/research/candidates", "/api/v1/auth/me", "/health/deployment"):
         expect(path, 401)
         expect(path, 401, {"Tailscale-User-Login": "someone-else@example.invalid"})
@@ -46,8 +87,6 @@ def main():
     expect("/api/v1/research/candidates", 200, OWNER)
     metadata = json.loads(expect("/health/deployment", 200, OWNER))
     assert metadata["git_sha"] == sys.argv[1]
-    identity = json.loads(expect("/api/v1/auth/me", 200, OWNER))
-    assert identity["provider"] == "tailscale"
     assert any(
         idea["title"] == "Release staging fixture"
         for idea in json.loads(expect("/api/v1/ideas", 200, OWNER))
@@ -67,9 +106,8 @@ def main():
     expect("/api/v1/auth/owner-admin", 204, grant, "DELETE")
     expect(workspace, 403, grant, "PATCH", {"name": "Blocked"})
     expect("/api/v1/auth/login", 404, MUTATION, "POST", {"login": "fixture", "password": "test"})
-    print(
-        "Unix-socket ingress, retained data and reversible admin mode passed."
-    )
+    print("Tailscale HTTPS :8443 Unix headers, malformed headers and retained owner access passed.")
+    print("Research navigation, retained data and reversible admin mode passed.")
 
 
 if __name__ == "__main__":

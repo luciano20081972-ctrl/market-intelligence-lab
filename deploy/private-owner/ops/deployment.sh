@@ -76,14 +76,20 @@ check_config() {
       any(.services.api.volumes[]; .target == "/app/data/raw" and .source == $raw) and
       .services.api.environment.MIL_ENVIRONMENT == "production" and
       (if $head=="f01800000001"
-        then .services.api.environment.MIL_AUTH_MODE == "tailnet-owner" and
-        ((.services.api.environment.MIL_AUTH_ALLOWED_ORIGINS|fromjson) == [$origin])
+        then
+          .services.api.environment as $env |
+          ($origin | ltrimstr("https://") | split(":")[0] | ascii_downcase) as $hostname |
+          ($env.MIL_TRUSTED_HOSTS | fromjson) as $trusted |
+          $env.MIL_AUTH_MODE == "tailnet-owner" and
+          (($env.MIL_AUTH_ALLOWED_ORIGINS | fromjson) == [$origin]) and
+          (([$hostname, "localhost", "mil-internal"] - $trusted) | length == 0) and
+          all($trusted[]; type == "string" and (contains("*") | not))
         else .services.api.environment.MIL_AUTH_MODE == "native"
         end) and
       .services.api.environment.MIL_EXPECTED_SCHEMA_REVISION == $head and
       .services.api.environment.MIL_SEED_DEMO_DATA == "false" and
       (.services.api.environment.MIL_AUTH_ALLOWED_ORIGINS|fromjson|length) > 0
-    ' >/dev/null
+    ' >/dev/null || fail "Compose configuration does not match the approved deployment profile for $head"
 }
 current_origin=$(field current_https_origin)
 [[ "$current_origin" =~ ^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?$ ]] || fail 'Use an exact current HTTPS origin'
@@ -104,7 +110,8 @@ owner_edge_health() {
   candidate exec -T api python -m scripts.tailnet_owner_health
   verify_private_serve
   status=$(curl -sS --noproxy '*' --max-time 8 --unix-socket "$edge_socket_dir/web.sock" \
-    --output /dev/null --write-out '%{http_code}' --header "Host: ${origin#https://}" \
+    --output /dev/null --write-out '%{http_code}' --header 'Host: localhost' \
+    --header "X-Forwarded-Host: ${origin#https://}" --header 'X-Forwarded-Proto: https' \
     http://localhost/api/v1/auth/me)
   [[ "$status" == 401 ]] || fail 'Private ingress did not reject an anonymous API request'
 }
