@@ -6,6 +6,8 @@ on:
       - "apps/web/src/auth.tsx"
       - "apps/web/e2e/research-workflow.spec.ts"
       - "apps/web/e2e/idea-reconciliation.spec.ts"
+      - "apps/web/e2e/health-response.spec.ts"
+      - "apps/web/e2e/sec-states.spec.ts"
       - ".github/workflows/mil-v016-research-e2e.yml"
   workflow_dispatch:
 
@@ -56,8 +58,17 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium
 
       - name: Run isolated browser regression (temporary SQLite + synthetic seed)
+        if: github.head_ref != 'control/mil-functional-qualification-01'
         working-directory: apps/web
         env:
           MIL_RAW_OBJECT_STORE_ROOT: ${{ runner.temp }}/mil-e2e-raw
           MIL_BACKUP_ROOT: ${{ runner.temp }}/mil-e2e-backup
         run: pnpm exec playwright test e2e/research-workflow.spec.ts e2e/idea-reconciliation.spec.ts --reporter=line
+
+      - name: Run full isolated browser suite (temporary SQLite + synthetic seed)
+        if: github.head_ref == 'control/mil-functional-qualification-01'
+        working-directory: apps/web
+        env:
+          MIL_RAW_OBJECT_STORE_ROOT: ${{ runner.temp }}/mil-e2e-raw
+          MIL_BACKUP_ROOT: ${{ runner.temp }}/mil-e2e-backup
+        run: pnpm exec playwright test --reporter=line,github

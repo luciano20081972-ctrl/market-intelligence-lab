@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # The base check lets other open PRs continue using their existing workflows.
-    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'control/mil-private-owner-release-01'
+    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'control/mil-private-owner-release-01' || github.head_ref == 'control/mil-functional-qualification-01'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -49,7 +49,7 @@ jobs:
     name: Exact-head owner browser and accessibility checks
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'control/mil-private-owner-release-01'
+    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'control/mil-private-owner-release-01' || github.head_ref == 'control/mil-functional-qualification-01'
     defaults:
       run:
         working-directory: apps/web

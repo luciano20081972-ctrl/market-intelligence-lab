@@ -215,6 +215,7 @@ direct_dependencies:
   - { ecosystem: python, name: fastapi, version: ">=0.115,<1", license: MIT }
   - { ecosystem: python, name: exchange-calendars, version: ">=4.13,<5", license: Apache-2.0 }
   - { ecosystem: python, name: httpx, version: ">=0.28,<1", license: BSD-3-Clause }
+  - { ecosystem: python, name: opentelemetry-api, version: ">=1.44,<1.46", license: Apache-2.0 }
   - { ecosystem: python, name: pydantic-settings, version: ">=2.7,<3", license: MIT }
   - { ecosystem: python, name: PyJWT, version: ">=2.10,<3", license: MIT }
   - { ecosystem: python, name: PyYAML, version: ">=6.0,<7", license: MIT }

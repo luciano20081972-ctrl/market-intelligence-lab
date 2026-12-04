@@ -41,7 +41,13 @@ jobs:
         with:
           name: mypy-diagnostics
           path: mypy-diagnostics.txt
-      - run: pytest --cov=apps --cov=packages --cov-report=term-missing
+      - run: |
+          set -o pipefail
+          pytest --cov=apps --cov=packages --cov-report=term-missing | tee "$RUNNER_TEMP/backend-pytest.log"
+        id: backend-pytest
+      - name: Annotate failed backend test IDs
+        if: failure() && steps.backend-pytest.outcome == 'failure'
+        run: sed -nE 's/^FAILED ([^ ]+).*$/::error::Failed test \1/p' "$RUNNER_TEMP/backend-pytest.log"
         env:
           COVERAGE_FILE: .coverage
       - run: coverage report --include="packages/auth/*,packages/security/*,packages/backtesting/engine.py,packages/paper_trading/*,packages/market_data/quality.py" --fail-under=80
@@ -170,6 +176,7 @@ jobs:
       - run: alembic check
       - run: pytest -m postgres tests/test_phase5_reconciliation.py
       - name: Fresh and populated v0.16 production-recovery upgrades
+        id: recovered-pytest
         env:
           MIL_RECOVERED_PG_TEST_DATABASE_URL: postgresql+psycopg://mil_test:mil_test@127.0.0.1:5432/mil_test
         run: |
@@ -182,7 +189,16 @@ jobs:
               connection.execute(text("CREATE DATABASE mil_reconcile_provenance"))
           engine.dispose()
           PYCODE
-          pytest -m postgres tests/test_investor_idea_reconciliation.py
+          set -o pipefail
+          pytest -m postgres tests/test_investor_idea_reconciliation.py | tee "$RUNNER_TEMP/postgres-recovered-pytest.log"
+      - name: Annotate failed PostgreSQL recovery test IDs
+        if: failure() && steps.recovered-pytest.outcome == 'failure'
+        run: |
+          if test -f "$RUNNER_TEMP/postgres-recovered-pytest.log"; then
+            sed -nE 's/^FAILED ([^ ]+).*$/::error::Failed test \1/p' "$RUNNER_TEMP/postgres-recovered-pytest.log"
+          else
+            echo "::error::PostgreSQL recovery setup failed before pytest started"
+          fi
       - name: Native authentication migration and cross-process acceptance
         env:
           MIL_NATIVE_AUTH_TEST_DATABASE_URL: postgresql+psycopg://mil_test:mil_test@127.0.0.1:5432/mil_auth02_ci

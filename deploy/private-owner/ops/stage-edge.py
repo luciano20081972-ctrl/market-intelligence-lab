@@ -78,13 +78,16 @@ def main():
     for origin in ("https://mil-stage.example.ts.net", "https://mil-stage.example.ts.net:8444"):
         expect("/api/v1/auth/owner-admin", 403, {**OWNER, "Origin": origin}, "POST")
     expect("/api/v1/auth/owner-admin", 403, {**OWNER, "Origin": "https://localhost"}, "POST")
-    for path in ("/", "/research/candidates", "/api/v1/auth/me", "/health/deployment"):
+    for path in ("/", "/research/candidates", "/api/v1/auth/me", "/health", "/health/deployment"):
         expect(path, 401)
         expect(path, 401, {"Tailscale-User-Login": "someone-else@example.invalid"})
         expect(path, 401, {**OWNER, "Tailscale-Funnel-Request": "?1"})
     expect("/", 401, {"Tailscale-User-Login": "fixture@example.invalid, fixture@example.invalid"})
     expect("/research/candidates", 200, OWNER)
     expect("/api/v1/research/candidates", 200, OWNER)
+    health = json.loads(expect("/health", 200, OWNER))
+    assert health["status"] == health["database"] == "healthy"
+    assert expect("/status", 200, OWNER).startswith(b"<!doctype html>")
     metadata = json.loads(expect("/health/deployment", 200, OWNER))
     assert metadata["git_sha"] == sys.argv[1]
     assert any(
