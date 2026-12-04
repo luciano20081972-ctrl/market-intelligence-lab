@@ -3,6 +3,17 @@ import { api, configureRequestContext } from "../api";
 
 afterEach(() => { vi.unstubAllGlobals(); configureRequestContext(null, null); });
 
+it("provides an actionable error when an API request receives the website shell", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("<!doctype html><html></html>", {
+    status: 200,
+    headers: { "Content-Type": "text/html" },
+  })));
+  await expect(api.health()).rejects.toMatchObject({
+    status: 200,
+    message: "The server returned an invalid API response. Try again.",
+  });
+});
+
 it("does not report session expiry for rejected login without a session", async () => {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}", { status: 401 })));
   const expired = vi.fn();
