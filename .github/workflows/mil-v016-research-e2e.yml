@@ -71,4 +71,4 @@ jobs:
         env:
           MIL_RAW_OBJECT_STORE_ROOT: ${{ runner.temp }}/mil-e2e-raw
           MIL_BACKUP_ROOT: ${{ runner.temp }}/mil-e2e-backup
-        run: pnpm exec playwright test --reporter=line
+        run: pnpm exec playwright test --reporter=line,github
