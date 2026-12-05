@@ -1,0 +1,21 @@
+{
+  "environment": "staging",
+  "origin": "https://mil-staging.example.ts.net:8443",
+  "revision": "f01800000001",
+  "api_socket_dir": "/var/lib/mil-staging/api",
+  "edge_socket_dir": "/var/lib/mil-staging/edge",
+  "previous": {
+    "api": "mil-staging-api",
+    "web": "mil-staging-web",
+    "git_sha": "REPLACE_WITH_PREVIOUS_APPLICATION_GIT_SHA",
+    "api_image": "REPLACE_WITH_PREVIOUS_API_IMAGE_ID",
+    "web_image": "REPLACE_WITH_PREVIOUS_WEB_IMAGE_ID"
+  },
+  "candidate": {
+    "api": "mil-staging-review-api",
+    "web": "mil-staging-review-web",
+    "git_sha": "REPLACE_WITH_APPROVED_APPLICATION_GIT_SHA",
+    "api_image": "REPLACE_WITH_APPROVED_API_IMAGE_ID",
+    "web_image": "REPLACE_WITH_APPROVED_WEB_IMAGE_ID"
+  }
+}

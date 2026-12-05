@@ -13,7 +13,7 @@ mkdir -- "$destination"
 destination=$(realpath "$destination")
 mkdir "$destination"/{images,source,evidence}
 git archive "$commit" | tar --extract --same-permissions --no-same-owner --directory "$destination/source"
-cp "$destination/source/deploy/private-owner/"{Invoke-MILRelease.ps1,Invoke-MILPreflight.ps1,START-HERE.md} "$destination/"
+cp "$destination/source/deploy/private-owner/"{Invoke-MILRelease.ps1,Invoke-MILPreflight.ps1,Invoke-MILStaging.ps1,START-HERE.md} "$destination/"
 cp -R "$destination/source/deploy/private-owner/ops" "$destination/"
 docker_local() {
   env -u DOCKER_HOST -u DOCKER_CONTEXT -u DOCKER_TLS -u DOCKER_TLS_VERIFY -u DOCKER_CERT_PATH \

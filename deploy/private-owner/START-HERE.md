@@ -65,7 +65,30 @@ Apply this configuration to an approved staging site using the existing owner im
 
 Administrator mode applies the existing roles for up to ten minutes. One grant is active across the installation. A new grant cancels the previous one. Changing the mode never assigns workspace membership or expands a viewer's permissions. The API uses one worker and listens only on the private Unix socket. The web container has no external network interface. The owner profile, native credentials, and existing sessions remain in the database for recovery. Owner mode accepts the Tailscale identity on each request and has no password or bearer-token fallback.
 
-### Replace the ingress pair on an existing staging site
+### Directly created staging containers
+
+Use `Invoke-MILStaging.ps1` from a PowerShell 7.2+ device enrolled as the approved staging owner. Place the matching `ops/staging-operator.py` on the existing staging host, under the reviewed operator folder. The launcher verifies the remote script hash against its reviewed local copy. This tool uses the qualified images already on the host. It does not need the image archive or the production launcher.
+
+Fill in [the staging profile](ops/staging-host-profile.example.json) outside the release folder. Protect it with mode 0600 and ownership by the SSH operator. Use the actual direct Docker names, full `sha256:` image IDs, application Git SHAs and stable socket directories. The API must already declare `MIL_ENVIRONMENT=staging`, private owner mode and revision `f01800000001`. Candidate image labels must identify the approved application SHA, which can differ from the operator-tooling commit. The plan checks that the existing private Tailscale Serve root is the only route to the edge socket and that Funnel is disabled there. A site with a different container or network layout requires a reviewed profile before proceeding.
+
+From the enrolled device, run the read-only plan first. For a separately approved cutover, use the same entry point with the exact application SHA and owner reference.
+
+```powershell
+$Staging = @{
+    SshHost = 'existing-staging-alias'
+    RemoteReleaseRoot = '/srv/mil/review'
+    Profile = '/var/lib/mil-staging/operator/profile.json'
+    StagingOrigin = 'https://mil-staging.example.ts.net:8443'
+}
+.\Invoke-MILStaging.ps1 @Staging
+.\Invoke-MILStaging.ps1 @Staging -Mode Apply -ApprovedCommit $ApprovedApplicationSha -ApprovalRef $OwnerApprovalRef
+```
+
+Keep the existing staging rollback checkpoint. If candidates are absent, Apply prepares them from the verified previous container configuration using the approved loaded image IDs. It refuses mismatched pre-existing candidates before stopping the previous pair. It keeps the previous containers for recovery, checks local mounts and readiness, then checks HTTPS from the enrolled device. HTTPS health must report `status=healthy` and `database=healthy`. The deployment endpoint must identify the pinned `git_sha`, `alembic_revision` and staging environment. Requests use ordinary Tailscale authentication and send no identity headers, cookies or tokens.
+
+Failure diagnostics include a stable reason and bounded Docker state and probe metadata. Environmental errors can include a startup deadline, mount mismatch, an unauthorized device, bad JSON, a mismatched release or an unavailable verifier. The operator restores the saved pair on a failed cutover and reports local recovery and external confirmation separately. A missing acknowledgment or an interrupted client triggers the same recovery when the remote transaction can continue. If the remote process was forcibly terminated, inspect `Plan` first. Apply reuses verified stopped candidates, verifies an already-running candidate, or restores an interrupted pair without automatically attempting another cutover. Treat any unverified rollback as an open staging incident.
+
+### Replace the ingress pair on an existing Compose-managed staging site
 
 Keep both socket directories at fixed host paths outside versioned release directories. Preserve the directories themselves while the containers are running. Docker bind mounts retain their original directory inode if a host path is renamed and replaced. A healthy replacement API can then listen in a different directory from the one Nginx still sees. Web readiness now requires an anonymous request through Nginx to reach the API and return 401. The release check compares the actual mount identities.
 
