@@ -5,15 +5,15 @@
   "api_socket_dir": "/var/lib/mil-staging/api",
   "edge_socket_dir": "/var/lib/mil-staging/edge",
   "previous": {
-    "api": "mil-staging-api",
-    "web": "mil-staging-web",
+    "api": "control-mil-stage-api",
+    "web": "control-mil-stage-web",
     "git_sha": "REPLACE_WITH_PREVIOUS_APPLICATION_GIT_SHA",
     "api_image": "REPLACE_WITH_PREVIOUS_API_IMAGE_ID",
     "web_image": "REPLACE_WITH_PREVIOUS_WEB_IMAGE_ID"
   },
   "candidate": {
-    "api": "mil-staging-review-api",
-    "web": "mil-staging-review-web",
+    "api": "control-mil-stage-candidate-api",
+    "web": "control-mil-stage-candidate-web",
     "git_sha": "REPLACE_WITH_APPROVED_APPLICATION_GIT_SHA",
     "api_image": "REPLACE_WITH_APPROVED_API_IMAGE_ID",
     "web_image": "REPLACE_WITH_APPROVED_WEB_IMAGE_ID"

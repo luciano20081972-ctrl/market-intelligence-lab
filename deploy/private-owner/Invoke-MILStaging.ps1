@@ -13,7 +13,8 @@ param(
     [ValidatePattern('^[0-9a-f]{40}$')]
     [string]$ApprovedCommit,
     [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9_.-]{2,100}$')]
-    [string]$ApprovalRef
+    [string]$ApprovalRef,
+    [switch]$LegacyPreviousHealth
 )
 
 Set-StrictMode -Version Latest
@@ -21,11 +22,15 @@ $ErrorActionPreference = 'Stop'
 $Revision = 'f01800000001'
 
 function Test-MILHealthResponse {
-    param([string]$Kind, [int]$Status, [string]$MediaType, [string]$Body, [string]$ExpectedSha)
+    param([string]$Kind, [int]$Status, [string]$MediaType, [string]$Body, [string]$ExpectedSha,
+        [switch]$AllowLegacyPrevious)
     if ($Status -in 401, 403) { return 'authentication_denial' }
     if ($Status -in 502, 503, 504) { return 'startup_delay' }
     if ($Status -ge 500) { return 'application_failure' }
     if ($Status -ne 200) { return 'operator_verification' }
+    if ($AllowLegacyPrevious -and $Kind -eq 'health' -and $MediaType -ieq 'text/html' -and
+        $Body -match '^\s*<!doctype html>' -and $Body.Contains('<title>Market Intelligence Lab</title>') -and
+        $Body.Contains('<div id="root">')) { return 'legacy_previous_health' }
     if ($MediaType -ine 'application/json') { return 'response_parsing' }
     try { $document = ConvertFrom-Json -InputObject $Body -AsHashtable -Depth 8 }
     catch { return 'response_parsing' }
@@ -47,10 +52,12 @@ function Test-MILHealthResponse {
 }
 
 function Get-MILExternalResult {
-    param([System.Net.Http.HttpClient]$Client, [string]$Origin, [string]$ExpectedSha)
+    param([System.Net.Http.HttpClient]$Client, [string]$Origin, [string]$ExpectedSha,
+        [switch]$AllowLegacyPrevious)
     $deadline = [DateTime]::UtcNow.AddSeconds(35)
     do {
         $verdict = 'accept'
+        $legacyHealth = $false
         foreach ($kind in @('health', 'deployment')) {
             $route = if ($kind -eq 'health') { '/health' } else { '/health/deployment' }
             $response = $null
@@ -60,7 +67,7 @@ function Get-MILExternalResult {
                 $type = if ($null -ne $mediaType) { $mediaType.MediaType } else { '' }
                 $verdict = Test-MILHealthResponse $kind ([int]$response.StatusCode) $type (
                     $response.Content.ReadAsStringAsync().GetAwaiter().GetResult()
-                ) $ExpectedSha
+                ) $ExpectedSha -AllowLegacyPrevious:$AllowLegacyPrevious
             } catch [System.OperationCanceledException] {
                 $verdict = 'startup_delay'
             } catch {
@@ -68,8 +75,13 @@ function Get-MILExternalResult {
             } finally {
                 if ($null -ne $response) { $response.Dispose() }
             }
+            if ($verdict -eq 'legacy_previous_health') {
+                $legacyHealth = $true
+                continue
+            }
             if ($verdict -ne 'accept') { break }
         }
+        if ($legacyHealth -and $verdict -eq 'accept') { return 'legacy_previous_health' }
         if ($verdict -ne 'startup_delay' -or [DateTime]::UtcNow -ge $deadline) {
             if ($verdict -ne 'accept') {
                 $status = if ($null -ne $response) { [int]$response.StatusCode } else { 'unavailable' }
@@ -103,6 +115,7 @@ function Invoke-MILStaging {
     $remoteOperator = "$RemoteReleaseRoot/ops/staging-operator.py"
     $operation = "$($Mode.ToLowerInvariant()) $Profile"
     if ($Mode -eq 'Apply') { $operation += " $ApprovedCommit $ApprovalRef" }
+    if ($LegacyPreviousHealth) { $operation += ' --legacy-previous-health' }
     $remote = "printf '%s  %s\n' $digest $remoteOperator | sha256sum --check --strict --status && exec python3 $remoteOperator $operation"
     $arguments = @('-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes', '-o', 'ConnectTimeout=12',
         '--', $SshHost, $remote)
@@ -139,6 +152,9 @@ function Invoke-MILStaging {
                     if ($seenPlan -or $message['origin'] -cne $StagingOrigin -or $message['revision'] -cne $Revision) {
                         throw 'Staging host returned a different origin or database revision.'
                     }
+                    if ($message['legacy_previous_health'] -ne [bool]$LegacyPreviousHealth) {
+                        throw 'Staging host returned a different legacy recovery policy.'
+                    }
                     if ($message['action'] -cnotin @('replace', 'verify_existing', 'recover_previous')) {
                         throw 'Unrecognized staging plan.'
                     }
@@ -153,17 +169,22 @@ function Invoke-MILStaging {
                         $baseline = 'application_failure'
                         Write-Output 'Previous local readiness did not pass.'
                     } elseif ($message['action'] -eq 'replace') {
-                        $baseline = Get-MILExternalResult $client $StagingOrigin $message['previous_sha']
+                        $baseline = Get-MILExternalResult $client $StagingOrigin $message['previous_sha'] -AllowLegacyPrevious:$LegacyPreviousHealth
                         Write-Output "Previous external verification $baseline"
                     } elseif ($Mode -eq 'Plan' -and $message['action'] -eq 'verify_existing') {
                         $baseline = Get-MILExternalResult $client $StagingOrigin $message['candidate_sha']
                         Write-Output "Candidate external verification $baseline"
                     }
+                    $canProceed = $baseline -eq 'accept' -or ($LegacyPreviousHealth -and
+                        $message['action'] -eq 'replace' -and $baseline -eq 'legacy_previous_health')
+                    if ($baseline -eq 'legacy_previous_health') {
+                        Write-Warning 'The previous release identity and local readiness passed. External /health is degraded. A rollback to this release cannot confirm external health.'
+                    }
                     if ($Mode -eq 'Apply') {
                         $process.StandardInput.WriteLine($baseline)
-                        $operatorEnabled = $baseline -eq 'accept'
+                        $operatorEnabled = $canProceed
                     }
-                    if ($baseline -ne 'accept' -and $Mode -eq 'Plan') {
+                    if (-not $canProceed -and $Mode -eq 'Plan') {
                         throw "Staging read-only verification failed ($baseline)."
                     }
                 }
@@ -172,7 +193,8 @@ function Invoke-MILStaging {
                     $phase = if ($_ -eq 'candidate_ready') { 'candidate' } else { 'previous' }
                     $expected = $planned["${phase}_sha"]
                     if ($message['git_sha'] -cne $expected) { throw 'The host readiness event identifies a different release.' }
-                    $verdict = Get-MILExternalResult $client $StagingOrigin $expected
+                    $legacyProbe = $LegacyPreviousHealth -and $phase -eq 'previous'
+                    $verdict = Get-MILExternalResult $client $StagingOrigin $expected -AllowLegacyPrevious:$legacyProbe
                     Write-Output "$phase external verification $verdict"
                     $process.StandardInput.WriteLine($verdict)
                     if ($phase -eq 'candidate') { $seenCandidate = $verdict -eq 'accept' }

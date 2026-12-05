@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 import io
 import json
+import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
@@ -42,6 +43,91 @@ STOPPED = {"State": {"Running": False}}
 
 
 class OperatorTests(unittest.TestCase):
+    def test_profile_accepts_control_staging_names_and_rejects_other_control_names(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name in ("api", "edge"):
+                (root / name).mkdir(mode=0o700)
+            profile = {
+                **PROFILE,
+                "api_socket_dir": str(root / "api"),
+                "edge_socket_dir": str(root / "edge"),
+                "previous": {
+                    **PROFILE["previous"],
+                    "api": "control-mil-stage-api",
+                    "web": "control-mil-stage-web",
+                },
+                "candidate": {
+                    **PROFILE["candidate"],
+                    "api": "control-mil-stage-candidate-api",
+                    "web": "control-mil-stage-candidate-web",
+                },
+            }
+            operator.validate(profile)
+            for invalid in ("control-mil-prod-api", "control-mil-stage-", "control-mil-stage-/api"):
+                with self.subTest(invalid=invalid):
+                    profile["candidate"]["api"] = invalid
+                    with self.assertRaisesRegex(operator.Failure, "container_identity_invalid"):
+                        operator.validate(profile)
+
+    def test_legacy_previous_requires_opt_in_and_local_readiness_before_cutover(self) -> None:
+        state = {
+            "previous": dict.fromkeys(operator.ROLES, ACTIVE),
+            "candidate": dict.fromkeys(operator.ROLES),
+        }
+        for opt_in, ready in ((False, True), (True, False), (True, True)):
+            with (
+                self.subTest(opt_in=opt_in, ready=ready),
+                patch.object(operator, "validate"),
+                patch.object(operator, "verify_serve"),
+                patch.object(operator, "pair", return_value=state) as pair,
+                patch.object(
+                    operator,
+                    "wait_ready",
+                    side_effect=None if ready else operator.Failure("startup_delay"),
+                ),
+                patch.object(operator, "emit"),
+                patch.object(operator, "actions") as actions,
+                patch.object(operator, "verify_from_client"),
+                patch.object(operator, "decision", return_value="legacy_previous_health"),
+            ):
+                if opt_in and ready:
+                    self.assertEqual(operator.run(PROFILE, True, opt_in), 0)
+                    pair.assert_called_with(PROFILE, prepare=True)
+                    self.assertEqual(actions.call_count, 2)
+                else:
+                    with self.assertRaisesRegex(operator.Failure, "operator_verification"):
+                        operator.run(PROFILE, True, opt_in)
+                    pair.assert_called_once_with(PROFILE)
+                    actions.assert_not_called()
+
+    def test_candidate_cannot_be_accepted_with_legacy_previous_verdict(self) -> None:
+        with (
+            patch.object(operator, "wait_ready"),
+            patch.object(operator, "emit"),
+            patch.object(operator, "decision", return_value="legacy_previous_health"),
+        ):
+            with self.assertRaisesRegex(operator.Failure, "legacy_previous_health"):
+                operator.verify_from_client(PROFILE, "candidate", "candidate_ready")
+
+    def test_legacy_rollback_reports_identity_but_not_external_health(self) -> None:
+        with (
+            patch.object(operator, "actions"),
+            patch.object(operator, "wait_ready") as ready,
+            patch.object(operator, "emit") as emit,
+            patch.object(operator, "decision", return_value="legacy_previous_health"),
+        ):
+            operator.rollback(PROFILE, legacy_previous_health=True)
+            ready.assert_called_once_with(PROFILE, "previous")
+            emit.assert_called_with(
+                "result",
+                outcome="rollback_legacy_degraded",
+                local=True,
+                external=False,
+                deployment_identity=True,
+                reason="legacy_previous_health",
+            )
+
     def test_engine_oom_default_normalization_preserves_explicit_override(self) -> None:
         absent = operator.host_config({"HostConfig": {"OomKillDisable": None, "Memory": 100}})
         disabled = operator.host_config({"HostConfig": {"OomKillDisable": False, "Memory": 100}})
