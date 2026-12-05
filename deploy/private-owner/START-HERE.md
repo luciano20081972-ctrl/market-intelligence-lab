@@ -69,7 +69,7 @@ Administrator mode applies the existing roles for up to ten minutes. One grant i
 
 Use `Invoke-MILStaging.ps1` from a PowerShell 7.2+ device enrolled as the approved staging owner. Place the matching `ops/staging-operator.py` on the existing staging host, under the reviewed operator folder. The launcher verifies the remote script hash against its reviewed local copy. This tool uses the qualified images already on the host. It does not need the image archive or the production launcher.
 
-Fill in [the staging profile](ops/staging-host-profile.example.json) outside the release folder. Protect it with mode 0600 and ownership by the SSH operator. Use the actual direct Docker names, full `sha256:` image IDs, application Git SHAs and stable socket directories. The API must already declare `MIL_ENVIRONMENT=staging`, private owner mode and revision `f01800000001`. Candidate image labels must identify the approved application SHA, which can differ from the operator-tooling commit. The plan checks that the existing private Tailscale Serve root is the only route to the edge socket and that Funnel is disabled there. A site with a different container or network layout requires a reviewed profile before proceeding.
+Fill in [the staging profile](ops/staging-host-profile.example.json) outside the release folder. Protect it with mode 0600 and ownership by the SSH operator. The template shows the direct `control-mil-stage-*` layout. Confirm all four names against the staging inventory and substitute the exact names, full `sha256:` image IDs, application Git SHAs, and stable socket directories. The API must already declare `MIL_ENVIRONMENT=staging`, private owner mode and revision `f01800000001`. Candidate image labels must identify the approved application SHA, which can differ from the operator-tooling commit. The plan checks that the existing private Tailscale Serve root is the only route to the edge socket and that Funnel is disabled there. A site with a different container or network layout requires a reviewed profile before proceeding.
 
 From the enrolled device, run the read-only plan first. For a separately approved cutover, use the same entry point with the exact application SHA and owner reference.
 
@@ -87,6 +87,18 @@ $Staging = @{
 Keep the existing staging rollback checkpoint. If candidates are absent, Apply prepares them from the verified previous container configuration using the approved loaded image IDs. It refuses mismatched pre-existing candidates before stopping the previous pair. It keeps the previous containers for recovery, checks local mounts and readiness, then checks HTTPS from the enrolled device. HTTPS health must report `status=healthy` and `database=healthy`. The deployment endpoint must identify the pinned `git_sha`, `alembic_revision` and staging environment. Requests use ordinary Tailscale authentication and send no identity headers, cookies or tokens.
 
 Failure diagnostics include a stable reason and bounded Docker state and probe metadata. Environmental errors can include a startup deadline, mount mismatch, an unauthorized device, bad JSON, a mismatched release or an unavailable verifier. The operator restores the saved pair on a failed cutover and reports local recovery and external confirmation separately. A missing acknowledgment or an interrupted client triggers the same recovery when the remote transaction can continue. If the remote process was forcibly terminated, inspect `Plan` first. Apply reuses verified stopped candidates, verifies an already-running candidate, or restores an interrupted pair without automatically attempting another cutover. Treat any unverified rollback as an open staging incident.
+
+#### Recover from the previous release's HTML health response
+
+Start with the ordinary Plan. If the active previous pair is locally ready but its authorized `/health` returns the known MIL website shell, repeat the read-only plan with the explicit compatibility flag:
+
+```powershell
+.\Invoke-MILStaging.ps1 @Staging -Mode Plan -LegacyPreviousHealth
+```
+
+Review the displayed names and pinned image IDs. The legacy plan requires local socket and API readiness and authenticated deployment JSON with the previous SHA, staging environment, and revision `f01800000001`. It recognizes the MIL shell only on the previous release's `/health`. Authentication failures, generic HTML, bad deployment JSON, and identity mismatches block the cutover. The plan displays `legacy_previous_health` as degraded external health.
+
+After separate owner approval of the application SHA and the degraded fallback, use the same flag with `-Mode Apply`, `-ApprovedCommit`, and `-ApprovalRef`. The candidate still needs both normal JSON responses. If the candidate fails, the operator restores the previous pair and repeats its local and external checks. `rollback_legacy_degraded` means the previous pair is locally ready and its external deployment identity matched. External `/health` still fails the JSON contract, and Apply exits unsuccessfully. Leave that incident open until an approved compatible pair passes the ordinary Plan.
 
 ### Replace the ingress pair on an existing Compose-managed staging site
 

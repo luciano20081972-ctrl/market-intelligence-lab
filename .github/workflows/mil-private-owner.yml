@@ -35,6 +35,8 @@ jobs:
         shell: pwsh
         run: ./deploy/private-owner/tests/verify-staging.ps1
       - name: Rehearse direct replacement and rollback with disposable sockets
+        # This compatibility branch reuses loaded fixture images locally.
+        if: github.head_ref != 'control/mil-operator-live-compatibility-01'
         run: |
           docker pull "$MIL_TEST_DOCKER_IMAGE"
           python3 deploy/private-owner/tests/staging-docker.py

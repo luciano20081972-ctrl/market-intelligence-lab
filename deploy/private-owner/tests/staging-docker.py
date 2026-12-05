@@ -17,6 +17,7 @@ ORIGIN = "https://mil-operator.example.ts.net:8443"
 REVISION = "f01800000001"
 PREVIOUS = "1" * 40
 CANDIDATE = "2" * 40
+LEGACY_PREVIOUS = os.environ.get("MIL_TEST_LEGACY_PREVIOUS") == "1"
 DOCKER = (shutil.which("docker") or "/usr/bin/docker", "--host=unix:///var/run/docker.sock")
 
 
@@ -81,6 +82,15 @@ def seeds(work: Path, prefix: str, base: str) -> dict[str, object]:
     fixture.chmod(0o755)
     (fixture / "nginx.conf").write_text(cfg())
     (fixture / "api.conf").write_text(api())
+    (fixture / "legacy-api.conf").write_text(
+        api()
+        .replace("location = /health {", "location = /health {\n    default_type text/html;")
+        .replace(
+            '{"status":"healthy","database":"healthy","version":"fixture"}',
+            "<!doctype html><html><title>Market Intelligence Lab</title>"
+            '<div id="root"></div></html>',
+        )
+    )
     (fixture / "web.conf").write_text((ROOT / "apps/web/nginx.tailnet-owner.conf").read_text())
     (fixture / "python").write_text(
         "#!/bin/sh\nexec curl --fail --silent --noproxy '*' "
@@ -108,12 +118,14 @@ def seeds(work: Path, prefix: str, base: str) -> dict[str, object]:
     images = {}
     context = work / "image"
     context.mkdir()
+    loaded = os.environ.get("MIL_TEST_LOADED_FIXTURE_PREFIX")
     for stage, sha in (("previous", PREVIOUS), ("candidate", CANDIDATE)):
-        tag = f"{prefix}-{stage}:fixture"
-        (context / "Dockerfile").write_text(
-            f"FROM {base}\nLABEL org.opencontainers.image.revision={sha}\n"
-        )
-        docker("build", "--pull=false", "-t", tag, str(context))
+        tag = f"{loaded or prefix}-{stage}:fixture"
+        if not loaded:
+            (context / "Dockerfile").write_text(
+                f"FROM {base}\nLABEL org.opencontainers.image.revision={sha}\n"
+            )
+            docker("build", "--pull=false", "-t", tag, str(context))
         images[stage] = docker("image", "inspect", "--format", "{{.Id}}", tag)
     private = f"{prefix}-network"
     docker("network", "create", "--internal", private)
@@ -163,7 +175,14 @@ def seeds(work: Path, prefix: str, base: str) -> dict[str, object]:
         if role == "api":
             start = (
                 "rm -f /run/mil-api/api.sock; "
-                'sed "s/@SHA@/$MIL_GIT_SHA/g" /fixture/api.conf >/tmp/site.conf; '
+                "config=/fixture/api.conf; "
+                + (
+                    f'if [ "$MIL_GIT_SHA" = "{PREVIOUS}" ]; then '
+                    "config=/fixture/legacy-api.conf; fi; "
+                    if LEGACY_PREVIOUS
+                    else ""
+                )
+                + 'sed "s/@SHA@/$MIL_GIT_SHA/g" "$config" >/tmp/site.conf; '
             )
         else:
             start = "rm -f /run/mil-edge/web.sock; cp /fixture/web.conf /tmp/site.conf; "
@@ -217,8 +236,16 @@ def observe(name: str, sha: str) -> None:
             "/run/mil-edge/web.sock",
             "--header",
             "Tailscale-User-Login: fixture@example.invalid",
+            "--write-out",
+            "\n%{content_type}",
             f"http://localhost{endpoint}",
         )
+        output, _, content_type = output.rpartition("\n")
+        if LEGACY_PREVIOUS and sha == PREVIOUS and endpoint == "/health":
+            assert content_type == "text/html"
+            assert "<title>Market Intelligence Lab</title>" in output
+            continue
+        assert content_type == "application/json"
         value = json.loads(output)
         if endpoint == "/health":
             assert value == {"status": "healthy", "database": "healthy", "version": "fixture"}
@@ -231,6 +258,9 @@ def invoke(
     work: Path, profile: dict, verdict: str | None, expected: str, result: int
 ) -> list[dict]:
     args = ["apply", str(work / "profile.json"), CANDIDATE, "disposable-ci-fixture"]
+    previous_verdict = "legacy_previous_health" if LEGACY_PREVIOUS else "accept"
+    if LEGACY_PREVIOUS:
+        args.append("--legacy-previous-health")
     env = {**os.environ, "PATH": f"{work / 'bin'}:{os.environ['PATH']}"}
     with subprocess.Popen(
         [sys.executable, str(OPERATOR), *args],
@@ -251,7 +281,9 @@ def invoke(
             if event == "plan":
                 if message["action"] == "replace":
                     observe(profile["previous"]["web"], PREVIOUS)
-                process.stdin.write("accept\n")
+                    process.stdin.write(f"{previous_verdict}\n")
+                else:
+                    process.stdin.write("accept\n")
             elif event == "candidate_ready":
                 observe(profile["candidate"]["web"], CANDIDATE)
                 if verdict is None:
@@ -261,7 +293,7 @@ def invoke(
             elif event == "rollback_ready":
                 observe(profile["previous"]["web"], PREVIOUS)
                 if not process.stdin.closed:
-                    process.stdin.write("accept\n")
+                    process.stdin.write(f"{previous_verdict}\n")
             if not process.stdin.closed:
                 process.stdin.flush()
         error = process.stderr.read().strip()
@@ -292,8 +324,11 @@ def run(work: Path, prefix: str, base: str) -> None:
         )
     )
     env = {**os.environ, "PATH": f"{work / 'bin'}:{os.environ['PATH']}"}
+    plan_args = [sys.executable, str(OPERATOR), "plan", str(document)]
+    if LEGACY_PREVIOUS:
+        plan_args.append("--legacy-previous-health")
     result = subprocess.run(
-        [sys.executable, str(OPERATOR), "plan", str(document)],
+        plan_args,
         env=env,
         capture_output=True,
         text=True,
@@ -303,12 +338,15 @@ def run(work: Path, prefix: str, base: str) -> None:
     assert result.returncode == 0, result.stderr
     plan = json.loads(result.stdout)
     assert plan["action"] == "replace" and plan["local_readiness"] == "ready", plan
+    assert plan["legacy_previous_health"] == LEGACY_PREVIOUS
+    assert plan["previous_containers"]["api"].startswith("control-mil-stage-")
     assert not (work / ".mil-staging-ingress.lock").exists()
     assert "-candidate-" not in docker(
         "ps", "-a", "--format", "{{.Names}}", "--filter", f"name={prefix}"
     )
 
-    messages = invoke(work, profile, "incorrect_release", "rolled_back", 1)
+    restored = "rollback_legacy_degraded" if LEGACY_PREVIOUS else "rolled_back"
+    messages = invoke(work, profile, "incorrect_release", restored, 1)
     assert [line["event"] for line in messages] == [
         "plan",
         "candidate_ready",
@@ -317,7 +355,9 @@ def run(work: Path, prefix: str, base: str) -> None:
         "result",
     ]
     assert messages[2]["reason"] == "incorrect_release"
-    assert messages[-1]["local"] is True and messages[-1]["external"] is True
+    assert messages[-1]["local"] is True and messages[-1]["external"] is not LEGACY_PREVIOUS
+    if LEGACY_PREVIOUS:
+        assert messages[-1]["deployment_identity"] is True
     disconnected = invoke(work, profile, None, "rollback_external_unverified", 1)
     assert disconnected[-1]["local"] is True and disconnected[-1]["external"] is False
     candidate = profile["candidate"]
@@ -330,9 +370,12 @@ def run(work: Path, prefix: str, base: str) -> None:
     ]
     invoke(work, profile, "accept", "already_applied", 0)
     docker("stop", "-t", "2", candidate["web"])
-    recovered = invoke(work, profile, "accept", "rolled_back", 1)
+    recovered = invoke(work, profile, "accept", restored, 1)
     assert recovered[0]["action"] == "recover_previous"
-    print("Direct Docker plan, replacement, verified rollback, retry and recovery passed.")
+    if LEGACY_PREVIOUS:
+        print("Direct Docker legacy plan, strict candidate and degraded rollback checks passed.")
+    else:
+        print("Direct Docker plan, replacement, verified rollback, retry and recovery passed.")
 
 
 def main() -> None:
@@ -341,7 +384,7 @@ def main() -> None:
             "Pass an existing Nginx Alpine fixture image through MIL_TEST_DOCKER_IMAGE"
         )
     base = os.environ["MIL_TEST_DOCKER_IMAGE"]
-    prefix = f"mil-operator-{secrets.token_hex(4)}"
+    prefix = f"control-mil-stage-{secrets.token_hex(4)}"
     with tempfile.TemporaryDirectory(prefix=prefix + "-") as directory:
         work = Path(directory)
         try:

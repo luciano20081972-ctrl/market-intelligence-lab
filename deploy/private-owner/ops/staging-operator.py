@@ -40,7 +40,7 @@ DOCKER = (
 SOCKET = "/var/run/docker.sock"
 SHA = re.compile(r"[a-f0-9]{40}")
 IMAGE = re.compile(r"sha256:[a-f0-9]{64}")
-NAME = re.compile(r"mil-[a-z0-9][a-z0-9_.-]{0,90}")
+NAME = re.compile(r"(?:mil-|control-mil-stage-)[a-z0-9][a-z0-9_.-]{0,90}")
 PATH = re.compile(r"/[A-Za-z0-9_./-]+")
 VERDICTS = {
     "application_failure",
@@ -49,6 +49,7 @@ VERDICTS = {
     "response_parsing",
     "incorrect_release",
     "operator_verification",
+    "legacy_previous_health",
 }
 
 
@@ -533,24 +534,34 @@ def report_failure(profile: dict[str, Any], reason: str) -> None:
         pass  # The client can disappear during cutover. Rollback still runs.
 
 
-def rollback(profile: dict[str, Any]) -> None:
+def rollback(profile: dict[str, Any], legacy_previous_health: bool = False) -> None:
     handlers = [(signum, signal.signal(signum, signal.SIG_IGN)) for signum in INTERRUPT_SIGNALS]
     try:
         actions(profile, "candidate", ("web", "api"), start=False)
         actions(profile, "previous", ROLES, start=True)
         wait_ready(profile, "previous")
-        acknowledge_rollback(profile)
+        acknowledge_rollback(profile, legacy_previous_health)
     finally:
         for signum, handler in handlers:
             signal.signal(signum, handler)
 
 
-def acknowledge_rollback(profile: dict[str, Any]) -> None:
+def acknowledge_rollback(profile: dict[str, Any], legacy_previous_health: bool = False) -> None:
     try:
         emit("rollback_ready", git_sha=profile["previous"]["git_sha"])
         verdict = decision(70)
         if verdict == "accept":
             emit("result", outcome="rolled_back", local=True, external=True)
+            return
+        if legacy_previous_health and verdict == "legacy_previous_health":
+            emit(
+                "result",
+                outcome="rollback_legacy_degraded",
+                local=True,
+                external=False,
+                deployment_identity=True,
+                reason=verdict,
+            )
             return
         emit(
             "result",
@@ -564,7 +575,7 @@ def acknowledge_rollback(profile: dict[str, Any]) -> None:
         print("staging_rollback_local_ready_external_unverified", file=sys.stderr)
 
 
-def run(profile: dict[str, Any], apply: bool) -> int:
+def run(profile: dict[str, Any], apply: bool, legacy_previous_health: bool = False) -> int:
     validate(profile)
     verify_serve(profile)
     state = classify(pair(profile))
@@ -584,13 +595,26 @@ def run(profile: dict[str, Any], apply: bool) -> int:
         previous_sha=profile["previous"]["git_sha"],
         candidate_sha=profile["candidate"]["git_sha"],
         local_readiness=local_readiness,
+        legacy_previous_health=legacy_previous_health,
+        previous_containers={role: profile["previous"][role] for role in ROLES},
+        candidate_containers={role: profile["candidate"][role] for role in ROLES},
         previous_images={role: profile["previous"][f"{role}_image"] for role in ROLES},
         candidate_images={role: profile["candidate"][f"{role}_image"] for role in ROLES},
     )
     if not apply:
         return 0 if local_readiness in {"ready", "requires_recovery"} else 1
     # No mutating action precedes the enrolled client's acknowledgement.
-    require(decision(70) == "accept", "operator_verification")
+    verdict = decision(70)
+    require(
+        verdict == "accept"
+        or (
+            legacy_previous_health
+            and state == "replace"
+            and local_readiness == "ready"
+            and verdict == "legacy_previous_health"
+        ),
+        "operator_verification",
+    )
     if state == "replace":
         require(local_readiness == "ready", local_readiness)
         try:
@@ -614,7 +638,7 @@ def run(profile: dict[str, Any], apply: bool) -> int:
     except Exception as exc:
         report_failure(profile, str(exc) if isinstance(exc, Failure) else "operator_verification")
         try:
-            rollback(profile)
+            rollback(profile, legacy_previous_health)
         except Exception as recovery:
             report_failure(profile, "rollback_failed")
             raise Failure("rollback_failed") from recovery
@@ -627,11 +651,14 @@ def interrupt(_signum: int, _frame: Any) -> None:
 
 def main(argv: list[str]) -> int:
     try:
+        legacy_previous_health = argv[-1:] == ["--legacy-previous-health"]
+        if legacy_previous_health:
+            argv = argv[:-1]
         require(len(argv) in {2, 4} and argv[0] in {"plan", "apply"}, "operator_arguments_invalid")
         profile = protected_profile(argv[1])
         if argv[0] == "plan":
             require(len(argv) == 2, "operator_arguments_invalid")
-            return run(profile, apply=False)
+            return run(profile, apply=False, legacy_previous_health=legacy_previous_health)
         require(
             len(argv) == 4
             and argv[2] == profile["candidate"]["git_sha"]
@@ -652,7 +679,7 @@ def main(argv: list[str]) -> int:
                 "operator_lock_invalid",
             )
             fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-            return run(profile, apply=True)
+            return run(profile, apply=True, legacy_previous_health=legacy_previous_health)
     except Failure as exc:
         print(f"staging_operator: {exc}", file=sys.stderr)
     except (KeyError, TypeError, ValueError, OSError, http.client.HTTPException):
