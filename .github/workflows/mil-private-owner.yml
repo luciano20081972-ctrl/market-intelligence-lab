@@ -18,6 +18,27 @@ permissions:
   contents: read
 
 jobs:
+  staging-operator:
+    name: Exact-head direct staging replacement and rollback
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      MIL_TEST_DOCKER_IMAGE: nginx:1.27-alpine
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Run operator negative tests
+        run: python3 -m unittest discover -s deploy/private-owner/tests -p 'test_*.py'
+      - name: Run PowerShell verifier and transaction tests
+        shell: pwsh
+        run: ./deploy/private-owner/tests/verify-staging.ps1
+      - name: Rehearse direct replacement and rollback with disposable sockets
+        run: |
+          docker pull "$MIL_TEST_DOCKER_IMAGE"
+          python3 deploy/private-owner/tests/staging-docker.py
+
   owner-ingress-recovery:
     name: Exact-head owner ingress and encrypted PostgreSQL 18 rehearsal
     runs-on: ubuntu-latest

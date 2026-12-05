@@ -51,6 +51,7 @@ $expectedFiles = @(
     'Release.json', 'Invoke-MILRelease.ps1', 'Invoke-MILPreflight.ps1', 'START-HERE.md', 'ops/run.sh',
     'ops/common.sh', 'ops/stage.sh', 'ops/deployment.sh', 'ops/recovery.sh', 'ops/stage-check.py',
     'ops/stage-edge.py', 'source/deploy/compose.tailnet-owner.yaml',
+    'Invoke-MILStaging.ps1', 'ops/staging-operator.py',
     'images/mil-images.tar.gz', 'source/deploy/compose.production.yaml',
     'source/migrations/versions/f01600000001_investor_ideas.py',
     'source/migrations/versions/f01700000001_durable_idea_provenance.py',
