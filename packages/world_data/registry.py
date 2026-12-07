@@ -4,7 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 
 import yaml
-from pydantic import BaseModel, ConfigDict, HttpUrl
+from pydantic import BaseModel, ConfigDict, HttpUrl, PositiveInt
 
 
 class DatasetDefinition(BaseModel):
@@ -18,6 +18,8 @@ class DatasetDefinition(BaseModel):
     expected_frequency: str
     license: str
     temporal_mode: str
+    retrieval_review_days: PositiveInt | None = None
+    parser_fixture_covered: bool = False
     request_cost: str = "low"
     byte_cost: str = "low"
     compute_cost: str = "low"

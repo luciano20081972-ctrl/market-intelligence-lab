@@ -1,0 +1,59 @@
+name: MIL offline data readiness
+
+on:
+  pull_request:
+    paths:
+      - "apps/api/routers/world_data.py"
+      - "apps/api/routers/operations.py"
+      - "apps/web/src/pages/WorldDataSource*.tsx"
+      - "apps/web/src/test/data-readiness.test.tsx"
+      - "config/datasets.yaml"
+      - "packages/market_data/**"
+      - "packages/world_data/**"
+      - "tests/test_data_readiness.py"
+      - ".github/workflows/mil-data-readiness.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  offline:
+    name: Exact-head offline data contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      MIL_ENVIRONMENT: test
+      MIL_DATABASE_URL: "sqlite:///:memory:"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Check source identity
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e ".[dev]"
+      - name: Qualify offline provider and provenance contracts
+        run: >-
+          pytest -q -m 'not live_provider and not live_sec and not live_world_data and not postgres'
+          tests/test_data_readiness.py tests/test_world_data.py tests/test_real_market_foundation.py
+          tests/test_v015_provider_provenance.py tests/test_import_authorization.py
+          tests/test_import_relationship_visibility.py tests/test_provider_failure_atomicity.py
+          tests/test_real_market_data_operations.py tests/test_sec_intelligence.py
+          tests/test_secure_platform.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.9.0
+          run_install: false
+      - run: pnpm install --frozen-lockfile
+        working-directory: apps/web
+      - run: pnpm exec vitest run src/test/data-readiness.test.tsx
+        working-directory: apps/web

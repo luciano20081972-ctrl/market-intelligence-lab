@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections import defaultdict
 from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
@@ -41,29 +42,28 @@ def compare_providers(
             PriceBar.event_time <= end_time,
         )
     ).all()
-    grouped: dict[UUID, dict[datetime, list[PriceBar]]] = {
-        primary_provider_id: {},
-        secondary_provider_id: {},
+    grouped: dict[UUID, dict[tuple[datetime, str], list[PriceBar]]] = {
+        primary_provider_id: defaultdict(list),
+        secondary_provider_id: defaultdict(list),
     }
     for bar in bars:
         provider_id = bar.provider_id
         if provider_id not in grouped:
             continue
-        grouped[provider_id][bar.event_time] = [
-            *grouped[provider_id].get(bar.event_time, []),
-            bar,
-        ]
+        grouped[provider_id][bar.event_time, bar.interval].append(bar)
     sessions = sorted(set(grouped[primary_provider_id]) | set(grouped[secondary_provider_id]))
     disagreements: list[dict[str, object]] = []
     agreed = 0
     within = 0
-    for event_time in sessions:
-        primary = grouped[primary_provider_id].get(event_time, [])
-        secondary = grouped[secondary_provider_id].get(event_time, [])
+    for event_time, interval in sessions:
+        key = (event_time, interval)
+        primary = grouped[primary_provider_id].get(key, [])
+        secondary = grouped[secondary_provider_id].get(key, [])
+        scope = {"session": event_time.isoformat(), "interval": interval}
         if len(primary) != 1 or len(secondary) != 1:
             disagreements.append(
                 {
-                    "session": event_time.isoformat(),
+                    **scope,
                     "type": "duplicate"
                     if len(primary) > 1 or len(secondary) > 1
                     else "missing_session",
@@ -73,6 +73,9 @@ def compare_providers(
             )
             continue
         left, right = primary[0], secondary[0]
+        if left.is_demonstration_data != right.is_demonstration_data:
+            disagreements.append({**scope, "type": "provenance_mismatch"})
+            continue
         differences = {
             field: str(_difference(getattr(left, field), getattr(right, field)))
             for field in ("open", "high", "low", "close")
@@ -85,7 +88,7 @@ def compare_providers(
         if price_conflict or volume_conflict or adjustment_conflict:
             disagreements.append(
                 {
-                    "session": event_time.isoformat(),
+                    **scope,
                     "type": "value_conflict",
                     "price_differences": differences,
                     "volume_difference": str(volume_difference),
@@ -96,11 +99,22 @@ def compare_providers(
                     ),
                 }
             )
-        elif checksum_change or any(Decimal(value) > 0 for value in differences.values()):
+        elif checksum_change or volume_difference or any(
+            Decimal(value) > 0 for value in differences.values()
+        ):
             within += 1
         else:
             agreed += 1
-    status = "conflict" if disagreements else "within_tolerance" if within else "agreed"
+    if not sessions:
+        status = "insufficient_data"
+    elif disagreements:
+        status = "conflict"
+    else:
+        status = "within_tolerance" if within else "agreed"
+    comparable = len(sessions) - sum(
+        item["type"] in {"missing_session", "duplicate", "provenance_mismatch"}
+        for item in disagreements
+    )
     comparison = ProviderComparison(
         workspace_id=workspace_id,
         asset_id=asset.id,
@@ -117,9 +131,8 @@ def compare_providers(
             "exact_agreement": agreed,
             "within_tolerance": within,
             "conflicts": len(disagreements),
-            "session_coverage_agreement": str(
-                Decimal(len(sessions) - sum(d["type"] == "missing_session" for d in disagreements))
-                / Decimal(max(len(sessions), 1))
+            "session_coverage_agreement": (
+                str(Decimal(comparable) / Decimal(len(sessions))) if sessions else None
             ),
             "corporate_action_comparison": "not_available",
         },

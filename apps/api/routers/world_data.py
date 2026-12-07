@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from apps.api.dependencies import get_db
 from apps.api.import_visibility import manifest_query, visible_import_ids
+from packages.core.time import utc_now
 from packages.database.models import (
     DataManifest,
     EnergyObservation,
@@ -32,13 +33,31 @@ def _dataset(item: DatasetDefinition) -> dict[str, Any]:
         "expected_frequency": item.expected_frequency,
         "license": item.license,
         "temporal_mode": item.temporal_mode,
-        "configured": True,
+        "configured": True,  # Legacy catalog flag. It says nothing about credentials.
+        "fixture_verified": item.parser_fixture_covered,
     }
 
 
 @router.get("/data-sources")
 def data_sources() -> list[dict[str, Any]]:
     return [_dataset(item) for item in load_dataset_registry().datasets]
+
+
+def _retrieval_freshness(
+    latest: DataManifest | None, review_days: int | None, now: datetime
+) -> str:
+    if latest is None:
+        return "never-imported"
+    if latest.accepted_count == 0:
+        return "no-accepted-records"
+    age = now - latest.retrieval_time
+    if age < timedelta(0):
+        return "invalid-retrieval-time"
+    if review_days is None:
+        return "cadence-unknown"
+    if age > timedelta(days=review_days):
+        return "stale-retrieval"
+    return "within-retrieval-window"
 
 
 @router.get("/data-sources/{dataset_id}/health")
@@ -50,17 +69,19 @@ def data_source_health(dataset_id: str, session: Session = Depends(get_db)) -> d
     latest = session.scalars(
         manifest_query()
         .where(DataManifest.dataset_id == dataset_id)
-        .order_by(DataManifest.retrieval_time.desc())
+        .order_by(DataManifest.retrieval_time.desc(), DataManifest.id)
         .limit(1)
     ).first()
     return {
         **_dataset(definition),
-        "fixture_verified": True,
-        "live_verified": latest is not None,
+        "live_verified": False,  # Stored manifests are not authenticated live-source evidence.
+        "retrieval_review_days": definition.retrieval_review_days,
         "last_retrieval": latest.retrieval_time if latest else None,
-        "freshness": "never-imported" if latest is None else "available",
+        "freshness": _retrieval_freshness(latest, definition.retrieval_review_days, utc_now()),
         "lag_seconds": None,
         "record_count": latest.record_count if latest else 0,
+        "accepted_count": latest.accepted_count if latest else 0,
+        "rejected_count": latest.rejected_count if latest else 0,
         "latest_manifest_id": str(latest.id) if latest else None,
         "coverage_start": latest.temporal_coverage_start if latest else None,
         "coverage_end": latest.temporal_coverage_end if latest else None,

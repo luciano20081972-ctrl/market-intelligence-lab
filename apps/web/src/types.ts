@@ -335,6 +335,20 @@ export interface OptimizationResult {
 export interface WorldDataSource {
   id: string; provider: string; title: string; transport: string; official_url: string;
   expected_frequency: string; license: string; temporal_mode: string; configured: boolean;
+  fixture_verified: boolean;
+}
+export interface WorldDataSourceHealth extends WorldDataSource {
+  live_verified: boolean;
+  freshness: "never-imported" | "no-accepted-records" | "invalid-retrieval-time"
+    | "cadence-unknown" | "stale-retrieval" | "within-retrieval-window";
+  retrieval_review_days: number | null;
+  last_retrieval: string | null;
+  latest_manifest_id: string | null;
+  coverage_start: string | null;
+  coverage_end: string | null;
+  record_count: number;
+  accepted_count: number;
+  rejected_count: number;
 }
 export interface DataManifestRecord {
   id: string; source_id: string; dataset_id: string; retrieval_time: string;

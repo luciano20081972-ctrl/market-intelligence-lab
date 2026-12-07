@@ -56,7 +56,8 @@ def market_foundation(session: Session = Depends(get_db)) -> dict[str, object]:
         "automatic_refresh": "ACTIVE" if automation >= 2 else "NOT_SCHEDULED",
         "real_market_status": "CONFIGURED" if configured else "NOT_CONFIGURED",
         "message": (
-            "Real market data is available."
+            "Stored non-demonstration historical market data is available. "
+            "Live feed verification is separate."
             if configured
             else "REAL MARKET DATA NOT CONFIGURED"
         ),

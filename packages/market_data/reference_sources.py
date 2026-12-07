@@ -23,11 +23,13 @@ from packages.database.models import (
     Issuer,
     ReferenceObservation,
 )
+from packages.market_data.rate_limit import retry_after_seconds
 from packages.market_data.types import (
     ProviderAccessDeniedError,
     ProviderContentTypeError,
     ProviderHtmlResponseError,
     ProviderNetworkError,
+    ProviderRateLimitError,
     ProviderResponseTooLargeError,
     ProviderSchemaError,
     ProviderTemporaryError,
@@ -138,6 +140,11 @@ class _ReferenceHttpClient:
                 response = client.get(url)
         except httpx.RequestError as exc:
             raise ProviderNetworkError("Reference source was unavailable") from exc
+        if response.status_code == 429:
+            raise ProviderRateLimitError(
+                "Reference source rate limit reached; retry later",
+                retry_after_seconds=retry_after_seconds(response.headers.get("retry-after")),
+            )
         if response.status_code in {401, 403}:
             raise ProviderAccessDeniedError("Reference source denied the bounded request")
         if response.status_code >= 500:
@@ -152,6 +159,18 @@ class _ReferenceHttpClient:
         if response.content.lstrip().lower().startswith((b"<!doctype html", b"<html")):
             raise ProviderHtmlResponseError("Reference source returned an HTML access page")
         return response.content
+
+
+def _unique_snapshot(records: list[ReferenceSecurityRecord]) -> list[ReferenceSecurityRecord]:
+    if not records:
+        raise ProviderSchemaError("Reference snapshot contained no security records")
+    unique: dict[tuple[str, str], ReferenceSecurityRecord] = {}
+    for record in records:
+        key = (record.source, record.source_record_key)
+        if key in unique and unique[key] != record:
+            raise ProviderSchemaError("Reference snapshot contained conflicting duplicate records")
+        unique[key] = record
+    return list(unique.values())
 
 
 class NasdaqReferenceAdapter(_ReferenceHttpClient):
@@ -186,13 +205,15 @@ class NasdaqReferenceAdapter(_ReferenceHttpClient):
         records: list[ReferenceSecurityRecord] = []
         for row in reader:
             first = str(next(iter(row.values()), "")).strip()
-            if not first or first.startswith("File Creation Time"):
+            if first.startswith("File Creation Time:"):
                 continue
+            if None in row or any(not row.get(key) for key in required):
+                raise ProviderSchemaError("Nasdaq directory contained a malformed security row")
             symbol = str(
                 row["Symbol"] if dataset == "nasdaq" else row["ACT Symbol"]
             ).strip().upper()
             if not re.fullmatch(r"[A-Z0-9][A-Z0-9.\-$]{0,30}", symbol):
-                continue
+                raise ProviderSchemaError("Nasdaq directory contained an invalid security symbol")
             exchange_code: str
             mic: str | None
             if dataset == "nasdaq":
@@ -219,9 +240,7 @@ class NasdaqReferenceAdapter(_ReferenceHttpClient):
                     },
                 )
             )
-        if not records:
-            raise ProviderSchemaError("Nasdaq directory contained no security records")
-        return records
+        return _unique_snapshot(records)
 
 
 class SecCompanyTickerAdapter(_ReferenceHttpClient):
@@ -246,20 +265,27 @@ class SecCompanyTickerAdapter(_ReferenceHttpClient):
             raise ProviderSchemaError("SEC ticker response schema was invalid")
         fields = [str(value) for value in root["fields"]]
         required = {"cik", "name", "ticker", "exchange"}
-        if not required.issubset(fields):
-            raise ProviderSchemaError("SEC ticker response omitted required fields")
+        if not required.issubset(fields) or len(set(fields)) != len(fields):
+            raise ProviderSchemaError("SEC ticker response omitted unique required fields")
         records: list[ReferenceSecurityRecord] = []
         for values in root["data"]:
             if not isinstance(values, list) or len(values) != len(fields):
                 raise ProviderSchemaError("SEC ticker response contained a malformed row")
             row = dict(zip(fields, values, strict=True))
-            symbol = str(row["ticker"]).strip().upper()
-            exchange = str(row["exchange"]).strip().upper()
+            if not all(
+                isinstance(row[key], str) and row[key].strip() for key in ("name", "ticker")
+            ):
+                raise ProviderSchemaError("SEC ticker response contained a malformed issuer")
+            symbol = row["ticker"].strip().upper()
+            exchange = str(row["exchange"] or "").strip().upper()
             exchange_code = {
                 "NASDAQ": "NASDAQ", "NYSE": "NYSE", "NYSE AMERICAN": "NYSE AMERICAN",
                 "NYSE ARCA": "NYSE ARCA", "CBOE": "CBOE", "IEX": "IEX",
             }.get(exchange, exchange or "OTHER")
-            cik = str(row["cik"]).strip().zfill(10)
+            cik = str(row["cik"]).strip()
+            if not re.fullmatch(r"[0-9]{1,10}", cik):
+                raise ProviderSchemaError("SEC ticker response contained an invalid CIK")
+            cik = cik.zfill(10)
             records.append(
                 ReferenceSecurityRecord(
                     source="sec:company_tickers_exchange",
@@ -276,7 +302,7 @@ class SecCompanyTickerAdapter(_ReferenceHttpClient):
                     metadata={"exchange": exchange},
                 )
             )
-        return records
+        return _unique_snapshot(records)
 
 
 def reconcile_reference_records(
@@ -286,6 +312,7 @@ def reconcile_reference_records(
     retrieved_at: datetime | None = None,
     mark_missing_inactive: bool = True,
 ) -> dict[str, int]:
+    records = _unique_snapshot(records)
     now = retrieved_at or utc_now()
     inserted_assets = inserted_listings = updated_listings = excluded = enriched = 0
     seen_by_source: dict[str, set[str]] = {}
@@ -466,8 +493,12 @@ def reconcile_reference_records(
             for listing in current:
                 if listing.source_record_key not in keys:
                     listing.is_active = False
-                    listing.listing_status = "DELISTED"
+                    listing.listing_status = "INACTIVE"
                     listing.valid_to = now
+                    listing.provenance = {
+                        **listing.provenance,
+                        "status_basis": "absent_from_reference_snapshot",
+                    }
                     inactive += 1
     session.flush()
     return {
