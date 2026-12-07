@@ -37,7 +37,7 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-      - run: pip install -e ".[dev]"
+      - run: pip install -e ".[dev,integrations]"
       - name: Qualify offline provider and provenance contracts
         run: >-
           pytest -q -m 'not live_provider and not live_sec and not live_world_data and not postgres'
