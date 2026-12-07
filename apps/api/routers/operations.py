@@ -105,7 +105,18 @@ def test_provider_connection(
             else "degraded"
         )
         message = str(result.get("message", "Provider connection test completed"))
-    except (ProviderError, ValueError) as exc:
+    except ProviderError as exc:
+        connectivity = "degraded" if exc.reachable else "unavailable"
+        result = {
+            "status": connectivity,
+            "connectivity": connectivity,
+            "response_classification": exc.classification,
+            "reachable": exc.reachable,
+            "data_available": None,
+        }
+        provider.health = connectivity
+        message = str(exc)
+    except ValueError as exc:
         result = {"status": "unavailable", "connectivity": "unavailable"}
         provider.health = "unavailable"
         connectivity = "unavailable"

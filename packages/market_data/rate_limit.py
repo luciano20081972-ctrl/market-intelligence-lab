@@ -2,7 +2,10 @@ from __future__ import annotations
 
 from collections import defaultdict, deque
 from datetime import UTC, datetime, timedelta
+from email.utils import parsedate_to_datetime
 from threading import Lock
+
+from packages.core.time import utc_now
 
 
 class InProcessRateLimiter:
@@ -25,3 +28,19 @@ class InProcessRateLimiter:
                 return False
             events.append(current)
             return True
+
+
+def retry_after_seconds(value: str | None) -> float | None:
+    """Read the provider's delay or HTTP date without scheduling a retry."""
+    if not value:
+        return None
+    value = value.strip()
+    try:
+        if value.isascii() and value.isdigit():
+            return float(int(value))
+        deadline = parsedate_to_datetime(value)
+        if deadline.tzinfo is not None:
+            return max(0.0, (deadline - utc_now()).total_seconds())
+    except (ValueError, TypeError, OverflowError):
+        return None
+    return None

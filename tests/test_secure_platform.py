@@ -222,7 +222,17 @@ def test_twelve_data_optional_live_smoke() -> None:
     assert bars and all(bar.symbol == "AAPL" for bar in bars)
 
 
-def test_provider_comparison_records_conflict(engine: object) -> None:
+@pytest.mark.parametrize(
+    ("interval", "is_demo", "conflict_type"),
+    [
+        ("1d", True, "value_conflict"),
+        ("1d", False, "provenance_mismatch"),
+        ("1m", True, "missing_session"),
+    ],
+)
+def test_provider_comparison_records_conflict(
+    engine: object, interval: str, is_demo: bool, conflict_type: str
+) -> None:
     factory = make_session_factory(engine)  # type: ignore[arg-type]
     with session_scope(factory) as session:
         session.info["workspace_id"] = LEGACY_WORKSPACE_ID
@@ -243,7 +253,7 @@ def test_provider_comparison_records_conflict(engine: object) -> None:
         session.add(
             PriceBar(
                 asset_id=asset.id,
-                interval=bar.interval,
+                interval=interval,
                 event_time=bar.event_time,
                 publication_time=bar.publication_time,
                 effective_time=bar.effective_time,
@@ -258,7 +268,7 @@ def test_provider_comparison_records_conflict(engine: object) -> None:
                 provider_id=secondary.id,
                 checksum="f" * 64,
                 adjustment_status="provider_adjusted",
-                is_demonstration_data=False,
+                is_demonstration_data=is_demo,
             )
         )
         session.flush()
@@ -272,7 +282,7 @@ def test_provider_comparison_records_conflict(engine: object) -> None:
             end_time=bar.event_time + timedelta(minutes=1),
         )
         assert comparison.resolution_status == "conflict"
-        assert comparison.disagreements[0]["type"] == "value_conflict"
+        assert comparison.disagreements[0]["type"] == conflict_type
 
 
 def test_manifest_validation_and_audit_endpoints(client: TestClient) -> None:

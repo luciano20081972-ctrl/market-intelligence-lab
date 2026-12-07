@@ -123,3 +123,36 @@ def test_job_children_use_controlled_parent_denial(isolated, role, child):
 )
 def test_invalid_manifest_identifiers(isolated, path):
     assert isolated[0].get(path).status_code == 422
+
+
+@pytest.mark.parametrize(
+    ("dataset", "days_old", "accepted", "expected"),
+    [
+        ("sec.submissions", 1, 1, "within-retrieval-window"),
+        ("sec.submissions", 3, 1, "stale-retrieval"),
+        ("sec.submissions", 1, 0, "no-accepted-records"),
+        ("sec.submissions", -1, 1, "invalid-retrieval-time"),
+        ("alfred.vintages", 1, 1, "cadence-unknown"),
+    ],
+)
+def test_source_retrieval_never_establishes_live_provenance(
+    isolated, monkeypatch, dataset, days_old, accepted, expected
+):
+    client, factory, _, _, _, jobs = isolated
+    now = utc_now()
+    monkeypatch.setattr("apps.api.routers.world_data.utc_now", lambda: now)
+    path = f"/api/v1/data-sources/{dataset}/health"
+    assert client.get(path).json()["freshness"] == "never-imported"
+    with factory.begin() as session:
+        item = manifest(jobs["own"], "offline-fixture", now - timedelta(days=days_old))
+        item.dataset_id = dataset
+        item.source_id = dataset.split(".")[0]
+        item.record_count = 1
+        item.accepted_count = accepted
+        item.rejected_count = 1 - accepted
+        item.temporal_coverage_end = now - timedelta(days=365)
+        session.add(item)
+    health = client.get(path).json()
+    assert health["freshness"] == expected and health["live_verified"] is False
+    assert health["accepted_count"] == accepted and health["rejected_count"] == 1 - accepted
+    assert health["coverage_end"] != health["last_retrieval"]

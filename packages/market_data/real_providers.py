@@ -6,12 +6,11 @@ import os
 import re
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
-from email.utils import parsedate_to_datetime
 from typing import Any
 
 import httpx
 
-from packages.market_data.rate_limit import InProcessRateLimiter
+from packages.market_data.rate_limit import InProcessRateLimiter, retry_after_seconds
 from packages.market_data.types import (
     AssetMetadataRecord,
     CalendarSessionRecord,
@@ -85,19 +84,9 @@ class _JsonProvider:
         if len(response.content) > self.max_response_bytes:
             raise ProviderResponseTooLargeError("Provider response exceeded the size limit")
         if response.status_code == 429:
-            retry_after = response.headers.get("retry-after", "")
-            delay: float | None = None
-            try:
-                if retry_after.isdigit():
-                    delay = float(int(retry_after))
-                elif retry_after:
-                    delay = max(
-                        0, (parsedate_to_datetime(retry_after) - datetime.now(UTC)).total_seconds()
-                    )
-            except (ValueError, TypeError, OverflowError):
-                delay = None
             raise ProviderRateLimitError(
-                "Provider rate limit reached; retry later", retry_after_seconds=delay
+                "Provider rate limit reached; retry later",
+                retry_after_seconds=retry_after_seconds(response.headers.get("retry-after")),
             )
         if response.status_code in {401, 403}:
             raise ProviderAccessDeniedError(

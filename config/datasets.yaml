@@ -6,8 +6,10 @@ datasets:
     transport: https-json
     official_url: https://data.sec.gov/submissions/
     expected_frequency: daily
-    license: US-PUBLIC-DOMAIN
+    retrieval_review_days: 2
+    license: SEC-ACCESS-AND-FILING-RIGHTS-REVIEW
     temporal_mode: accepted-at
+    parser_fixture_covered: true
     request_cost: low
     byte_cost: medium
     compute_cost: medium
@@ -22,7 +24,8 @@ datasets:
     transport: https-json
     official_url: https://data.sec.gov/api/xbrl/companyfacts/
     expected_frequency: daily
-    license: US-PUBLIC-DOMAIN
+    retrieval_review_days: 2
+    license: SEC-ACCESS-AND-FILING-RIGHTS-REVIEW
     temporal_mode: filed-at
     request_cost: low
     byte_cost: medium
@@ -38,7 +41,8 @@ datasets:
     transport: https-archive
     official_url: https://www.sec.gov/Archives/edgar/daily-index/xbrl/
     expected_frequency: daily
-    license: US-PUBLIC-DOMAIN
+    retrieval_review_days: 2
+    license: SEC-ACCESS-AND-FILING-RIGHTS-REVIEW
     temporal_mode: accepted-at
     request_cost: free
     byte_cost: high
@@ -56,6 +60,7 @@ datasets:
     expected_frequency: source-defined
     license: FRED-SERIES-SPECIFIC
     temporal_mode: latest-revised
+    parser_fixture_covered: true
     request_cost: low
     byte_cost: low
     compute_cost: low
@@ -72,6 +77,7 @@ datasets:
     expected_frequency: source-defined
     license: FRED-SERIES-SPECIFIC
     temporal_mode: point-in-time
+    parser_fixture_covered: true
     request_cost: low
     byte_cost: low
     compute_cost: medium
@@ -86,8 +92,10 @@ datasets:
     transport: https-json
     official_url: https://api.eia.gov/v2/electricity/retail-sales/data/
     expected_frequency: monthly
-    license: US-PUBLIC-DOMAIN
+    retrieval_review_days: 45
+    license: EIA-TERMS-AND-ATTRIBUTION-REVIEW
     temporal_mode: retrieved-at
+    parser_fixture_covered: true
     request_cost: low
     byte_cost: low
     compute_cost: low
