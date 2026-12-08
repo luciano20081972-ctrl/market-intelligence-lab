@@ -62,6 +62,10 @@ class HistoricalBar:
     close: Decimal
     volume: int
 
+    @property
+    def available_at(self) -> datetime:
+        return max(self.event_time, self.publication_time, self.effective_time)
+
 
 @dataclass(frozen=True)
 class SimulatedTrade:

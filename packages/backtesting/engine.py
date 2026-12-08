@@ -13,6 +13,7 @@ from packages.backtesting.types import (
     HistoricalBar,
     SimulatedTrade,
 )
+from packages.market_data.calendars import xnys_daily_bar_open
 from packages.strategies.registry import get_strategy_definition
 
 MONEY = Decimal("0.000001")
@@ -65,6 +66,7 @@ class BacktestEngine:
         )
         benchmark_by_time = {bar.event_time: bar for bar in benchmark_bars}
         times = sorted(time for time in common_times if time in benchmark_by_time)
+        opens = [xnys_daily_bar_open(time) for time in times]
         if len(times) < config.execution_delay + 2:
             raise ValueError("not enough aligned price bars for the configured delay")
         aligned = {
@@ -84,14 +86,17 @@ class BacktestEngine:
             | {str(benchmark_by_time[time].data_source_id) for time in times}
         )
         result.assumptions = {
-            "execution_price": "next eligible bar open after configured delay",
+            "execution_price": "next eligible XNYS session open after configured delay",
             "long_only": True,
             "fractional_shares": True,
             "commission": str(config.commission),
             "spread_bps": str(config.spread_bps),
             "slippage_bps": str(config.slippage_bps),
             "execution_delay": config.execution_delay,
-            "publication_rule": "signal time is max(publication_time, effective_time)",
+            "publication_rule": (
+                "signal time is bounded by the latest event, publication or effective time "
+                "in its input history"
+            ),
             "risk_limit_handling": (
                 "targets use a 1% safety buffer; observed close breaches rebalance "
                 "at the next eligible bar open"
@@ -105,13 +110,16 @@ class BacktestEngine:
         peak_equity = config.initial_cash
         benchmark_start = benchmark_by_time[times[0]].close
         close_history: dict[str, list[float]] = {symbol: [] for symbol in config.symbols}
+        history_available_at: dict[str, datetime] = {}
+        previous_marks_available_at: datetime | None = None
 
-        for index, event_time in enumerate(times):
+        for index, (event_time, execution_time) in enumerate(zip(times, opens, strict=True)):
             bars = {symbol: aligned[symbol][event_time] for symbol in config.symbols}
             due = [item for item in pending if item.execution_index == index]
             if (
                 not due
-                and result.snapshots
+                and previous_marks_available_at is not None
+                and previous_marks_available_at < execution_time
                 and self._risk_limit_breached(result.snapshots[-1], config)
             ):
                 trades, cash, fees = self._rebalance(
@@ -120,7 +128,8 @@ class BacktestEngine:
                     positions=positions,
                     targets=targets,
                     cash=cash,
-                    signal_time=result.snapshots[-1].event_time,
+                    signal_time=previous_marks_available_at,
+                    execution_time=execution_time,
                     reasons={symbol: "Risk-limit rebalance" for symbol in config.symbols},
                     config=config,
                     rejections=result.rejections,
@@ -136,6 +145,7 @@ class BacktestEngine:
                     targets=targets,
                     cash=cash,
                     signal_time=item.signal_time,
+                    execution_time=execution_time,
                     reasons=item.reasons,
                     config=config,
                     rejections=result.rejections,
@@ -176,18 +186,29 @@ class BacktestEngine:
                 )
             )
 
+            previous_marks_available_at = max(
+                (
+                    bars[symbol].available_at
+                    for symbol, position in positions.items()
+                    if position.quantity > 0
+                ),
+                default=event_time,
+            )
             updates: dict[str, float] = {}
             reasons: dict[str, str] = {}
             signal_times: list[datetime] = []
             for symbol in config.symbols:
                 bar = bars[symbol]
                 close_history[symbol].append(float(bar.close))
+                signal_time = max(
+                    bar.available_at, history_available_at.get(symbol, bar.available_at)
+                )
+                history_available_at[symbol] = signal_time
                 decision = definition.generate(close_history[symbol], index, parameters)
                 if decision.target_weight is None:
                     continue
                 updates[symbol] = decision.target_weight
                 reasons[symbol] = decision.explanation
-                signal_time = max(bar.publication_time, bar.effective_time)
                 signal_times.append(signal_time)
                 result.signals.append(
                     GeneratedSignal(
@@ -206,7 +227,7 @@ class BacktestEngine:
                 )
             if updates:
                 execution_index = self._eligible_execution_index(
-                    times, index, max(signal_times), config.execution_delay
+                    opens, index, max(signal_times), config.execution_delay
                 )
                 if execution_index is not None:
                     pending.append(
@@ -240,12 +261,12 @@ class BacktestEngine:
 
     @staticmethod
     def _eligible_execution_index(
-        times: list[datetime], signal_index: int, signal_time: datetime, delay: int
+        opens: list[datetime], signal_index: int, signal_time: datetime, delay: int
     ) -> int | None:
         candidate = signal_index + delay
-        while candidate < len(times) and times[candidate] <= signal_time:
+        while candidate < len(opens) and opens[candidate] <= signal_time:
             candidate += 1
-        return candidate if candidate < len(times) else None
+        return candidate if candidate < len(opens) else None
 
     def _rebalance(
         self,
@@ -256,6 +277,7 @@ class BacktestEngine:
         targets: dict[str, float],
         cash: Decimal,
         signal_time: datetime,
+        execution_time: datetime,
         reasons: dict[str, str],
         config: BacktestConfig,
         rejections: list[str],
@@ -291,6 +313,7 @@ class BacktestEngine:
                 quantity=quantity,
                 cash=cash,
                 signal_time=signal_time,
+                execution_time=execution_time,
                 reason=reasons.get(symbol, "Portfolio rebalance"),
                 config=config,
             )
@@ -318,6 +341,7 @@ class BacktestEngine:
                 quantity=quantity,
                 cash=cash,
                 signal_time=signal_time,
+                execution_time=execution_time,
                 reason=reasons.get(symbol, "Portfolio rebalance"),
                 config=config,
             )
@@ -335,6 +359,7 @@ class BacktestEngine:
         quantity: Decimal,
         cash: Decimal,
         signal_time: datetime,
+        execution_time: datetime,
         reason: str,
         config: BacktestConfig,
     ) -> tuple[SimulatedTrade, Decimal, Decimal]:
@@ -364,7 +389,7 @@ class BacktestEngine:
             symbol=bar.symbol,
             side=side,
             signal_time=signal_time,
-            execution_time=bar.event_time,
+            execution_time=execution_time,
             quantity=quantity,
             price=price,
             gross_value=gross,

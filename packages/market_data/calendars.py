@@ -8,6 +8,7 @@ import exchange_calendars as exchange_calendars  # type: ignore[import-untyped]
 from sqlalchemy import insert, select
 from sqlalchemy.orm import Session
 
+from packages.core.time import as_utc
 from packages.database.models import ExchangeCalendar, TradingSession
 
 XNYS_HOLIDAYS = {
@@ -68,6 +69,11 @@ def session_times(
         session_date, time(13, 0) if early_close else time(16, 0), tzinfo=timezone
     )
     return local_open.astimezone(UTC), local_close.astimezone(UTC)
+
+
+def xnys_daily_bar_open(event_time: datetime) -> datetime:
+    """Model the regular-session open on the UTC session date of a U.S. daily bar."""
+    return session_times(as_utc(event_time).date(), "America/New_York")[0]
 
 
 def generate_sessions(

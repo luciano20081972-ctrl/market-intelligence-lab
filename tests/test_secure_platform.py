@@ -315,12 +315,11 @@ def test_manifest_validation_and_audit_endpoints(client: TestClient) -> None:
     report = client.get(f"/api/v1/backtests/{run_id}/validation-report").json()
     audit = client.get(f"/api/v1/workspaces/{LEGACY_WORKSPACE_ID}/audit-events").json()
     assert manifest["status"] == "available" and len(manifest["checksum"]) == 64
-    assert report["overall_status"] == "failed"
-    assert report["is_validated"] is False
-    assert any(
-        rule["name"] == "publication_time_leakage" and rule["status"] == "failed"
-        for rule in report["rules"]
-    )
+    assert report["overall_status"] == "warning"
+    assert report["is_validated"] is True
+    rules = {rule["name"]: rule["status"] for rule in report["rules"]}
+    assert rules["publication_time_leakage"] == rules["look_ahead_bias"] == "passed"
+    assert rules["revision_leakage"] == rules["corporate_action_leakage"] == "not_evaluated"
     assert any(item["action"] == "backtest.completed" for item in audit["items"])
 
 
