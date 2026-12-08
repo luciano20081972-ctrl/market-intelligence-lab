@@ -12,9 +12,9 @@ Indicators are pure deterministic functions: SMA, EMA, RSI, MACD, ATR, daily/cum
 
 ## Backtest timing and execution
 
-Bars are aligned by UTC event time. A signal time is the later of its source bar publication and effective time. Execution occurs at the open of a later eligible bar after the configured delay; the engine never executes on the signal bar. All assets share one cash account, sells run before buys, and symbols are ordered deterministically.
+Bars are aligned by UTC event time. Signal eligibility uses the latest event, publication or effective time across its input history. Execution uses a later aligned bar's modeled XNYS regular-session open, strictly after eligibility and the configured minimum delay. All assets share one cash account, sells run before buys, and symbols are ordered deterministically.
 
-The engine is long-only and supports fractional shares. Target weights use the configured maximum position and total exposure with a 1% sizing safety buffer. An observed close that drifts above the buffered risk target schedules a rebalance at the next bar open. This cannot prevent a price gap from temporarily crossing a configured percentage.
+The engine is long-only and supports fractional shares. Target weights use the configured maximum position and total exposure with a 1% sizing safety buffer. A rebalance based on a breached risk target can use the next bar open once the prior closing marks are available. This cannot prevent a price gap from temporarily crossing a configured percentage.
 
 Buy and sell prices include half-spread plus slippage; every execution includes the configured commission. Results store exact source price-bar and data-source identifiers, the strategy version/configuration, application version, risk controls, and execution assumptions. Metrics include total and annualized return, volatility, Sharpe and Sortino ratios, maximum drawdown, Calmar ratio, benchmark return, alpha, beta, win rate, profit factor, trade count, exposure, turnover, fees, and holding period.
 

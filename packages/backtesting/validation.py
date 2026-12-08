@@ -10,7 +10,9 @@ from packages.database.models import (
     BacktestTrade,
     BacktestValidationReport,
     PriceBar,
+    Signal,
 )
+from packages.market_data.calendars import xnys_daily_bar_open
 
 
 def _rule(name: str, status: str, critical: bool, message: str) -> dict[str, object]:
@@ -25,11 +27,22 @@ def create_validation_report(session: Session, run: BacktestRun) -> BacktestVali
         select(PriceBar).where(PriceBar.id.in_([trade.source_price_bar_id for trade in trades]))
     ).all()
     by_id = {bar.id: bar for bar in bars}
-    same_bar = any(trade.execution_time <= trade.signal_time for trade in trades)
-    publication_leak = any(
-        by_id[trade.source_price_bar_id].publication_time > trade.execution_time
+    invalid_execution = any(
+        trade.execution_time <= trade.signal_time
+        or trade.source_price_bar_id not in by_id
+        or trade.execution_time
+        != xnys_daily_bar_open(by_id[trade.source_price_bar_id].event_time)
         for trade in trades
-        if trade.source_price_bar_id in by_id
+    )
+    signal_marks = session.execute(
+        select(Signal, PriceBar)
+        .join(PriceBar, Signal.source_price_bar_id == PriceBar.id)
+        .where(Signal.backtest_run_id == run.id)
+    )
+    publication_leak = any(
+        min(signal.generated_at, signal.eligible_after)
+        < max(bar.event_time, bar.publication_time, bar.effective_time)
+        for signal, bar in signal_marks
     )
     stale = any(
         bar.retrieval_time > bar.event_time + timedelta(days=30)
@@ -38,18 +51,23 @@ def create_validation_report(session: Session, run: BacktestRun) -> BacktestVali
     )
     mixed_adjustment = len(set(run.adjustment_statuses)) > 1
     rules = [
-        _rule("look_ahead_bias", "passed", True, "Signals execute after eligibility."),
+        _rule(
+            "look_ahead_bias",
+            "failed" if invalid_execution or publication_leak else "passed",
+            True,
+            "Signal clock and execution-open boundaries checked.",
+        ),
         _rule(
             "same_bar_execution",
-            "failed" if same_bar else "passed",
+            "failed" if invalid_execution else "passed",
             True,
-            "Execution timing checked.",
+            "Execution must use the modeled session open after the signal.",
         ),
         _rule(
             "publication_time_leakage",
             "failed" if publication_leak else "passed",
             True,
-            "Publication timestamps checked.",
+            "Signal eligibility checked against its source bar timestamps.",
         ),
         _rule(
             "revision_leakage",
