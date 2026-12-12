@@ -77,7 +77,26 @@ export interface InvestorIdea {
   decision: "UNDECIDED" | "TRADE" | "NO_TRADE"; decided_at: string | null; created_at: string; updated_at: string;
 }
 
-export interface IdeaDecisionRecord { id: string; decision: string; decision_context: Record<string, string | null>; recorded_at: string; }
+export interface LinkedInvestmentCase {
+  cutoff: string;
+  macro_series: string;
+  macro_value: string;
+  macro_observed_at: string;
+  macro_revised_at: string;
+  macro_eligible_at: string;
+  macro_manifest_id: string;
+  evidence_source: string;
+  evidence_checksum: string;
+  backtest_id: string;
+  analysis_assumptions: string;
+  analysis_downside: string;
+  analysis_classification: string;
+  portfolio_id: string;
+  portfolio_name: string;
+  portfolio_implication: string;
+  conclusion: string;
+}
+export interface IdeaDecisionRecord { id: string; decision: string; decision_context: { asset_symbol?: string; linked_case?: LinkedInvestmentCase }; recorded_at: string; }
 export interface IdeaEvidence { id: string; evidence_id: string; relationship: string; created_at: string; }
 export interface IdeaPaperOutcome {
   order_id: string; portfolio_id: string; portfolio_name: string; decision_id: string; execution_decision: string;

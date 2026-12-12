@@ -9,7 +9,7 @@ import { renderPage } from "./render";
 
 vi.mock("../api", () => ({ api: {
   ideas: vi.fn(), idea: vi.fn(), createIdea: vi.fn(), updateIdea: vi.fn(), ideaHistory: vi.fn(),
-  paperPortfolio: vi.fn(), previewOrder: vi.fn(), submitOrder: vi.fn(),
+  paperPortfolio: vi.fn(), paperPortfolios: vi.fn(), previewOrder: vi.fn(), submitOrder: vi.fn(),
 } }));
 
 const mocked = vi.mocked(api);
@@ -38,6 +38,7 @@ beforeEach(() => {
   mocked.idea.mockResolvedValue(idea);
   mocked.ideaHistory.mockResolvedValue(history);
   mocked.paperPortfolio.mockResolvedValue(portfolio);
+  mocked.paperPortfolios.mockResolvedValue([portfolio]);
 });
 
 it("creates an idea for the canonical asset and displays a recoverable save error", async () => {
@@ -102,4 +103,33 @@ it("blocks preparation when the latest decision is NO_TRADE even if trade histor
   expect(await screen.findByRole("heading", { name: "Paper order preparation unavailable" })).toBeVisible();
   expect(screen.queryByRole("button", { name: "Submit simulated order" })).toBeNull();
   expect(mocked.previewOrder).not.toHaveBeenCalled();
+});
+
+it("saves all case references with an explicit no-action decision", async () => {
+  const user = userEvent.setup();
+  mocked.updateIdea.mockResolvedValue({ ...idea, decision: "NO_TRADE" });
+  renderPage(<IdeaDetail />, "/ideas/idea-1", "/ideas/:id");
+  await user.click(await screen.findByLabelText("Include linked investment case"));
+  await user.selectOptions(screen.getByLabelText("Decision"), "NO_TRADE");
+  await user.type(screen.getByLabelText("Supporting reasoning"), "Synthetic baseline");
+  await user.type(screen.getByLabelText("Risks or counter-evidence"), "One market path");
+  await user.type(screen.getByLabelText("Research cutoff (UTC)"), "2025-06-20T12:00");
+  await user.type(screen.getByLabelText(/Observation ID from/), "observation-1");
+  await user.selectOptions(screen.getByLabelText("Linked evidence"), "evidence-1");
+  await user.selectOptions(screen.getByLabelText("Historical test"), "backtest-1");
+  await screen.findByRole("option", { name: "Case portfolio" });
+  await user.selectOptions(screen.getByLabelText("Paper portfolio"), "portfolio-1");
+  await user.type(screen.getByLabelText("Conclusion"), "Leave simulated allocation unchanged");
+  await user.click(screen.getByRole("button", { name: "Save decision record" }));
+  expect(mocked.updateIdea).toHaveBeenCalledWith("idea-1", expect.objectContaining({
+    decision: "NO_TRADE",
+    linked_case: {
+      cutoff: "2025-06-20T12:00:00.000Z",
+      observation_id: "observation-1",
+      evidence_id: "evidence-1",
+      backtest_id: "backtest-1",
+      portfolio_id: "portfolio-1",
+      conclusion: "Leave simulated allocation unchanged",
+    },
+  }));
 });
