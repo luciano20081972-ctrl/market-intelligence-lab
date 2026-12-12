@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import hashlib
-import importlib.metadata
 import json
 import re
 from datetime import UTC, datetime
@@ -168,24 +167,16 @@ class EdgarToolsSecAdapter:
         self.timeout_seconds = timeout_seconds
 
     def health(self) -> UpstreamHealthReport:
-        try:
-            version = importlib.metadata.version("edgartools")
-        except importlib.metadata.PackageNotFoundError:
-            version = None
         return UpstreamHealthReport(
-            status="available" if version else "unavailable",
-            available=version is not None,
+            status="unavailable",
+            available=False,
             capabilities=(
                 UpstreamCapability("company_submissions", "Company submissions", True),
                 UpstreamCapability("company_facts", "XBRL company facts", True),
                 UpstreamCapability("live_sec", "Bounded live SEC retrieval", False),
             ),
-            version=UpstreamVersionInfo("edgartools", ADAPTER_VERSION, version, None),
-            message=(
-                "Live adapter dependency is available"
-                if version
-                else "Install the integrations extra to enable bounded live SEC retrieval"
-            ),
+            version=UpstreamVersionInfo("edgartools", ADAPTER_VERSION, None, None),
+            message="Live SEC worker transport is not configured in this release.",
         )
 
     def import_company(self, cik: str, forms: tuple[str, ...]) -> dict[str, Any]:

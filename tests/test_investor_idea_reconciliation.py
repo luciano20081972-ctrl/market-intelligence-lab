@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import os
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -14,6 +14,7 @@ from alembic.script import ScriptDirectory
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, inspect, select, text
 from sqlalchemy.engine import make_url
+from test_import_authorization import manifest
 
 from apps.api.main import create_app
 from packages.auth import native
@@ -25,6 +26,10 @@ from packages.database.models import (
     LEGACY_WORKSPACE_ID,
     Asset,
     EvidenceRecord,
+    ImportJob,
+    MacroObservation,
+    MacroSeries,
+    Provider,
     ResearchHypothesis,
     UserProfile,
     Workspace,
@@ -200,6 +205,91 @@ def _workflow(
     )
     assert blocked.status_code == 422
     return path, history
+
+
+def test_linked_no_action_case_reopens_with_point_in_time_provenance(
+    client: TestClient, engine: Engine
+) -> None:
+    path, history = _workflow(client, engine)
+    past = utc_now() - timedelta(days=2)
+    with make_session_factory(engine).begin() as session:
+        job = ImportJob(
+            provider_id=session.scalar(select(Provider.id).limit(1)),
+            mode="fixture",
+            status="completed",
+        )
+        session.add(job)
+        session.flush()
+        source = manifest(job.id, "synthetic-vintages", past)
+        series = MacroSeries(
+            source_id="alfred",
+            external_id="SYNTHETIC_GDP",
+            title="Synthetic GDP",
+            units="index",
+            frequency="quarterly",
+            retrieved_at=past,
+        )
+        session.add_all([source, series])
+        session.flush()
+        rows = [
+            MacroObservation(
+                series_id=series.id,
+                manifest_id=source.id,
+                source_value=str(value),
+                numeric_value=value,
+                event_time=past,
+                observation_time=past,
+                publication_time=eligible,
+                retrieval_time=past,
+                effective_time=eligible,
+                revision_time=eligible,
+                simulation_eligible_time=eligible,
+            )
+            for value, eligible in [(100, past), (200, past + timedelta(days=3))]
+        ]
+        session.add_all(rows)
+        session.flush()
+        series_id, available, future = series.id, rows[0].id, rows[1].id
+    cutoff = utc_now().isoformat()
+    observed = client.get(f"/api/v1/macro/series/{series_id}/as-of", params={"as_of": cutoff})
+    assert observed.status_code == 200
+    assert [row["id"] for row in observed.json()["items"]] == [str(available)]
+    case = {
+        "cutoff": cutoff,
+        "observation_id": str(available),
+        "evidence_id": history["evidence"][0]["evidence_id"],
+        "backtest_id": history["backtest_ids"][0],
+        "portfolio_id": history["paper_outcomes"][0]["portfolio_id"],
+        "conclusion": "Keep the simulated allocation unchanged.",
+    }
+    payload = {
+        "supporting_reasoning": "Buy-and-hold on the synthetic fixture.",
+        "risks": "A single historical path understates downside.",
+        "linked_case": case,
+    }
+    for field, invalid in {
+        "observation_id": str(future),
+        "evidence_id": str(uuid4()),
+        "backtest_id": str(uuid4()),
+        "portfolio_id": str(uuid4()),
+        "cutoff": cutoff.split("+")[0],
+    }.items():
+        rejected = client.patch(path, json={**payload, "linked_case": {**case, field: invalid}})
+        assert rejected.status_code == 422, rejected.text
+        assert client.get(f"{path}/history").json() == history
+    response = client.patch(path, json=payload)
+    assert response.status_code == 200, response.text
+    assert client.patch(path, json={"risks": "New assessment"}).status_code == 200
+    reopened = client.get(f"{path}/history").json()
+    record = reopened["decisions"][0]["decision_context"]
+    assert record["asset_symbol"] == "AAPL"
+    saved = record["linked_case"]
+    assert all(saved[key] == value for key, value in case.items() if key != "cutoff")
+    assert saved["analysis_downside"] == payload["risks"]
+    assert saved["macro_value"] == "100"
+    assert saved["macro_manifest_checksum"] == "synthetic-vintages"
+    assert saved["portfolio_implication"] == "No simulated allocation change"
+    assert reopened["paper_order_ids"] == history["paper_order_ids"]
 
 
 def test_idea_history_retains_execution_provenance(client: TestClient, engine: Engine) -> None:

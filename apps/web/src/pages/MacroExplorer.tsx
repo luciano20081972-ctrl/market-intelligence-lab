@@ -28,11 +28,11 @@ function VintageHistory({ series }: { series: WorldSeries }) {
       : rows.length === 0 ? <EmptyState title="No eligible observations" detail="Try a different series or cutoff." />
       : <><div className="table-wrap"><table>
         <caption>Observations and revision dates (UTC)</caption>
-        <thead><tr><th scope="col">Observation</th><th scope="col">Revision</th><th scope="col">Value</th><th scope="col">Eligible from</th><th scope="col">Quality flags</th></tr></thead>
+        <thead><tr><th scope="col">Observation</th><th scope="col">Revision</th><th scope="col">Value</th><th scope="col">Eligible from</th><th scope="col">Quality flags</th>{asOf && <th scope="col">Observation ID</th>}</tr></thead>
         <tbody>{rows.slice(-limit).map(row => <tr key={row.id}>
           <td>{row.observation_time}</td><td>{row.revision_time}</td>
           <td>{row.numeric_value ?? "Missing"}</td><td>{row.simulation_eligible_time}</td>
-          <td>{row.quality_flags.join(", ") || "None recorded"}</td>
+          <td>{row.quality_flags.join(", ") || "None recorded"}</td>{asOf && <td><code>{row.id}</code></td>}
         </tr>)}</tbody>
       </table></div>
       {rows.length > limit && <button type="button" onClick={() => setLimit(limit + 50)}>Show older observations</button>}</>}

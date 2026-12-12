@@ -1,5 +1,6 @@
 from collections import defaultdict
 from decimal import Decimal
+from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -8,6 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from apps.api.dependencies import get_db, get_workspace_context
+from apps.api.import_visibility import manifest_query
 from apps.api.schemas import (
     InvestorIdeaCreate,
     InvestorIdeaDecisionRecordResponse,
@@ -17,15 +19,20 @@ from apps.api.schemas import (
     InvestorIdeaPaperOutcomeResponse,
     InvestorIdeaResponse,
     InvestorIdeaUpdate,
+    LinkedInvestmentCase,
 )
 from packages.core.time import utc_now
 from packages.database.models import (
     Asset,
     BacktestRun,
+    DataManifest,
     EvidenceRecord,
+    ImportJob,
     InvestorIdea,
     InvestorIdeaDecisionRecord,
     InvestorIdeaEvidence,
+    MacroObservation,
+    MacroSeries,
     PaperFill,
     PaperOrder,
     PaperPortfolio,
@@ -105,16 +112,107 @@ def _decision_context(item: InvestorIdea, asset: Asset | None) -> dict[str, str 
     }
 
 
-def _record_decision(session: Session, item: InvestorIdea, asset: Asset | None) -> None:
+def _record_decision(
+    session: Session,
+    item: InvestorIdea,
+    asset: Asset | None,
+    linked_case: dict[str, Any] | None = None,
+) -> None:
+    snapshot: dict[str, Any] = _decision_context(item, asset)
+    if linked_case is not None:
+        snapshot["linked_case"] = linked_case
     session.add(
         InvestorIdeaDecisionRecord(
             workspace_id=item.workspace_id,
             idea_id=item.id,
             actor_user_id=session.info.get("actor_user_id"),
             decision=item.decision,
-            decision_context=_decision_context(item, asset),
+            decision_context=snapshot,
         )
     )
+
+
+def _linked_case(
+    session: Session, item: InvestorIdea, asset: Asset | None, case: LinkedInvestmentCase
+) -> dict[str, Any]:
+    if item.decision != "NO_TRADE" or asset is None:
+        raise HTTPException(
+            422, "A linked case requires a security and an explicit NO_TRADE decision"
+        )
+    if not (item.supporting_reasoning or "").strip() or not (item.risks or "").strip():
+        raise HTTPException(422, "Record analysis assumptions and downside before saving the case")
+    if case.cutoff > utc_now():
+        raise HTTPException(422, "The research cutoff cannot be in the future")
+    observation = session.get(MacroObservation, case.observation_id)
+    if (
+        observation is None
+        or observation.numeric_value is None
+        or "stale" in observation.quality_flags
+        or observation.revision_time > case.cutoff
+        or observation.observation_time > case.cutoff
+        or observation.simulation_eligible_time > case.cutoff
+    ):
+        raise HTTPException(422, "Macro observation is unavailable at the cutoff")
+    manifest = session.scalar(
+        manifest_query().where(
+            DataManifest.id == observation.manifest_id, ImportJob.workspace_id == item.workspace_id
+        )
+    )
+    series = session.get(MacroSeries, observation.series_id)
+    if manifest is None or series is None:
+        raise HTTPException(422, "Macro provenance is unavailable")
+    evidence = session.scalar(
+        select(EvidenceRecord)
+        .join(InvestorIdeaEvidence, InvestorIdeaEvidence.evidence_id == EvidenceRecord.id)
+        .where(
+            InvestorIdeaEvidence.idea_id == item.id,
+            InvestorIdeaEvidence.workspace_id == item.workspace_id,
+            EvidenceRecord.workspace_id == item.workspace_id,
+            EvidenceRecord.id == case.evidence_id,
+            EvidenceRecord.publication_time <= case.cutoff,
+            EvidenceRecord.simulation_eligible_time <= case.cutoff,
+        )
+    )
+    if evidence is None:
+        raise HTTPException(422, "Linked evidence is unavailable at the cutoff")
+    run = session.scalar(
+        select(BacktestRun).where(
+            BacktestRun.id == case.backtest_id,
+            BacktestRun.workspace_id == item.workspace_id,
+            BacktestRun.originating_idea_id == item.id,
+            BacktestRun.status == "completed",
+            BacktestRun.end_time <= case.cutoff,
+        )
+    )
+    if run is None or asset.symbol not in run.asset_symbols or not run.is_hypothetical:
+        raise HTTPException(422, "A completed hypothetical test of this idea is required")
+    portfolio = session.scalar(
+        select(PaperPortfolio).where(
+            PaperPortfolio.id == case.portfolio_id, PaperPortfolio.workspace_id == item.workspace_id
+        )
+    )
+    if portfolio is None:
+        raise HTTPException(422, "Paper portfolio is unavailable in this workspace")
+    return {
+        **case.model_dump(mode="json"),
+        "macro_series": series.external_id,
+        "macro_manifest_id": str(manifest.id),
+        "macro_manifest_checksum": manifest.checksum,
+        "macro_source": manifest.source_id,
+        "macro_quality_flags": observation.quality_flags,
+        "macro_value": observation.source_value,
+        "macro_observed_at": observation.observation_time.isoformat(),
+        "macro_revised_at": observation.revision_time.isoformat(),
+        "macro_eligible_at": observation.simulation_eligible_time.isoformat(),
+        "evidence_source": evidence.source_record_identifier,
+        "evidence_checksum": evidence.checksum,
+        "evidence_eligible_at": evidence.simulation_eligible_time.isoformat(),
+        "analysis_assumptions": item.supporting_reasoning,
+        "analysis_downside": item.risks,
+        "analysis_classification": run.data_classification,
+        "portfolio_name": portfolio.name,
+        "portfolio_implication": "No simulated allocation change",
+    }
 
 
 def _validate_state(lifecycle: str, decision: str) -> None:
@@ -191,7 +289,7 @@ def update_idea(
     session: Session = Depends(get_db),
 ) -> InvestorIdeaResponse:
     item = _idea(session, context, idea_id)
-    changes = payload.model_dump(exclude_unset=True)
+    changes = payload.model_dump(exclude_unset=True, exclude={"linked_case"})
     for field in ("title", "thesis", "horizon", "lifecycle", "decision"):
         if field in changes and changes[field] is None:
             raise HTTPException(status_code=422, detail=f"{field} cannot be null")
@@ -205,14 +303,17 @@ def update_idea(
         item.decided_at = utc_now() if decision != "UNDECIDED" else None
     item.updated_at = utc_now()
     asset = _asset(session, item.asset_id)
-    if "decision" in changes and decision != previous_decision:
-        _record_decision(session, item, asset)
+    snapshot = (
+        _linked_case(session, item, asset, payload.linked_case) if payload.linked_case else None
+    )
+    if snapshot is not None or ("decision" in changes and decision != previous_decision):
+        _record_decision(session, item, asset, snapshot)
     record_audit_event(
         session,
         action="idea.updated",
         entity_type="idea",
         entity_id=item.id,
-        details={"fields": sorted(changes)},
+        details={"fields": sorted(changes), "linked_case_saved": snapshot is not None},
     )
     session.commit()
     return _serialize(item, _asset(session, item.asset_id))

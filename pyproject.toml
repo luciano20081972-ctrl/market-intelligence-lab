@@ -41,7 +41,6 @@ dev = [
 postgres = ["psycopg[binary]>=3.2,<4"]
 observability = ["sentry-sdk[fastapi]>=2,<3"]
 integrations = [
-  "edgartools==5.43.1",
   "numpy==2.5.1",
   "quantstats==0.0.81",
   "scikit-learn==1.9.0",

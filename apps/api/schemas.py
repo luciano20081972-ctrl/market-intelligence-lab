@@ -5,7 +5,7 @@ from decimal import Decimal
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class HealthResponse(BaseModel):
@@ -151,7 +151,17 @@ class InvestorIdeaCreate(BaseModel):
     decision: Literal["UNDECIDED", "TRADE", "NO_TRADE"] = "UNDECIDED"
 
 
+class LinkedInvestmentCase(BaseModel):
+    cutoff: AwareDatetime
+    observation_id: UUID
+    evidence_id: UUID
+    backtest_id: UUID
+    portfolio_id: UUID
+    conclusion: str = Field(min_length=1, max_length=4000, pattern=r"\S")
+
+
 class InvestorIdeaUpdate(BaseModel):
+    linked_case: LinkedInvestmentCase | None = None
     title: str | None = Field(default=None, min_length=1, max_length=240)
     thesis: str | None = Field(default=None, min_length=1, max_length=10000)
     supporting_reasoning: str | None = Field(default=None, max_length=10000)
