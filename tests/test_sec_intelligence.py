@@ -47,6 +47,10 @@ def test_live_adapter_requires_responsible_identity_and_worker_gate() -> None:
         requests_per_second=4,
         timeout_seconds=10,
     )
+    health = adapter.health()
+    assert health.status == "unavailable"
+    assert health.available is False
+    assert "worker transport" in health.message
     with pytest.raises(RuntimeError, match="opt-in"):
         adapter.import_company("320193", ("10-K",))
 
